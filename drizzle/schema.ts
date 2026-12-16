@@ -1,22 +1,11 @@
-import { int, mysqlEnum, mysqlTable, text, timestamp, varchar } from "drizzle-orm/mysql-core";
+import { int, index, mysqlEnum, mysqlTable, text, timestamp, varchar } from "drizzle-orm/mysql-core";
 
-/**
- * Core user table backing auth flow.
- * Extend this file with additional tables as your product grows.
- * Columns use camelCase to match both database fields and generated types.
- */
 export const users = mysqlTable("users", {
-  /**
-   * Surrogate primary key. Auto-incremented numeric value managed by the database.
-   * Use this for relations between tables.
-   */
   id: int("id").autoincrement().primaryKey(),
-  /** Manus OAuth identifier (openId) returned from the OAuth callback. Unique per user. */
   openId: varchar("openId", { length: 64 }).notNull().unique(),
   name: text("name"),
   email: varchar("email", { length: 320 }),
   loginMethod: varchar("loginMethod", { length: 64 }),
-  /** Current Manus team role, separate from this site's role. */
   teamRole: varchar("teamRole", { length: 64 }),
   role: mysqlEnum("role", ["user", "admin"]).default("user").notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
@@ -24,7 +13,63 @@ export const users = mysqlTable("users", {
   lastSignedIn: timestamp("lastSignedIn").defaultNow().notNull(),
 });
 
+export const conversations = mysqlTable("conversations", {
+  id: varchar("id", { length: 32 }).primaryKey(),
+  ownerId: int("ownerId").notNull().references(() => users.id),
+  title: varchar("title", { length: 180 }).notNull(),
+  mode: mysqlEnum("mode", ["socratic", "clarifier", "challenger", "counterexample"]).default("socratic").notNull(),
+  status: mysqlEnum("status", ["active", "archived"]).default("active").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+  lastMessageAt: timestamp("lastMessageAt").defaultNow().notNull(),
+}, table => ({
+  ownerStatusIdx: index("conversations_owner_status_idx").on(table.ownerId, table.status),
+}));
+
+export const messages = mysqlTable("messages", {
+  id: varchar("id", { length: 32 }).primaryKey(),
+  conversationId: varchar("conversationId", { length: 32 }).notNull().references(() => conversations.id),
+  ownerId: int("ownerId").notNull().references(() => users.id),
+  role: mysqlEnum("role", ["system", "user", "assistant"]).notNull(),
+  content: text("content").notNull(),
+  mode: varchar("mode", { length: 32 }),
+  metadata: text("metadata"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, table => ({
+  conversationCreatedIdx: index("messages_conversation_created_idx").on(table.conversationId, table.createdAt),
+  ownerIdx: index("messages_owner_idx").on(table.ownerId),
+}));
+
+export const memories = mysqlTable("memories", {
+  id: varchar("id", { length: 32 }).primaryKey(),
+  ownerId: int("ownerId").notNull().references(() => users.id),
+  kind: mysqlEnum("kind", ["fact", "preference", "decision", "context"]).default("fact").notNull(),
+  content: text("content").notNull(),
+  sourceConversationId: varchar("sourceConversationId", { length: 32 }),
+  importance: int("importance").default(3).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, table => ({
+  ownerKindIdx: index("memories_owner_kind_idx").on(table.ownerId, table.kind),
+}));
+
+export const missions = mysqlTable("missions", {
+  id: varchar("id", { length: 32 }).primaryKey(),
+  ownerId: int("ownerId").notNull().references(() => users.id),
+  conversationId: varchar("conversationId", { length: 32 }),
+  title: varchar("title", { length: 180 }).notNull(),
+  objective: text("objective").notNull(),
+  status: mysqlEnum("status", ["received", "analyzing", "planning", "waiting_validation", "executing", "verifying", "completed", "failed"]).default("received").notNull(),
+  plan: text("plan"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, table => ({
+  ownerStatusIdx: index("missions_owner_status_idx").on(table.ownerId, table.status),
+}));
+
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
-
-// TODO: Add your tables here
+export type Conversation = typeof conversations.$inferSelect;
+export type Message = typeof messages.$inferSelect;
+export type Memory = typeof memories.$inferSelect;
+export type Mission = typeof missions.$inferSelect;
