@@ -2,7 +2,7 @@
 
 ## Périmètre de cette étape
 
-Cette première étape construit les fondations réellement exécutables : authentification Manus OAuth du projet, contrôle administrateur, conversations persistées, mémoire explicite, missions de base et Agent Core gouverné par l’ADN L’ÉCART. Les paiements, webhooks et intégrations externes ne sont pas simulés et restent des étapes ultérieures.
+Cette première étape construit les fondations réellement exécutables : connexion username/mot de passe propre à l’application, session locale signée et contrôle administrateur, conversations persistées, mémoire explicite, missions de base et Agent Core gouverné par l’ADN L’ÉCART. Les paiements, webhooks et intégrations externes ne sont pas simulés et restent des étapes ultérieures.
 
 ## Architecture globale
 
@@ -15,7 +15,7 @@ React + Wouter + tRPC client
         v
 Express /api/trpc  ---- /api/health
         |
-        +--> Auth/session Manus OAuth -> users + role admin
+        +--> Auth locale (login unique) -> cookie HttpOnly dédié -> users + role admin
         |
         +--> Agent Router
         |       |
@@ -36,7 +36,7 @@ Express /api/trpc  ---- /api/health
 - **Frontend** : espace privé mono-administrateur, conversations, missions, mémoire et état de l’agent.
 - **Backend Express/tRPC** : frontière serveur, validation Zod, autorisation, orchestration des appels de domaine.
 - **Database MySQL + Drizzle** : utilisateurs, conversations, messages, mémoires et missions. Les clés et données privées restent côté serveur.
-- **Auth** : Manus OAuth fourni par le starter, cookie `webdev_app_session`, validation serveur existante. Le rôle applicatif `admin` limite l’accès aux procédures Agent.
+- **Auth** : login local à compte unique ; les secrets username/password sont fournis via les champs protégés WebDev, jamais via le client ou le code. Le serveur compare les identifiants, crée une session signée liée au mot de passe, et utilise le cookie HttpOnly `ailecart_admin_session` (`SameSite=None; Secure`) pour le Preview HTTPS. Aucun signup/password reset public ; les procédures data/agent exigent `adminProcedure`.
 - **Agent Core** : transforme une demande en contexte gouverné, appelle le LLM réel et persiste le résultat. Il ne donne jamais à l’UI un accès aux clés.
 - **ADN Governance** : prompt système versionné dans le code, imposant observation, clarification, distinction faits/hypothèses, evidence, logique, contre-exemples, risques et limites. Il sélectionne les méthodes pertinentes au lieu d’appliquer une checklist aveugle.
 - **LLM Gateway** : utilise le helper `invokeLLM` et `MANUS_API_URL`. Le fournisseur est remplaçable car le domaine Agent Core ne dépend pas directement d’un SDK fournisseur.
@@ -60,13 +60,15 @@ Le modèle IA est donc une capacité de traitement appelée par le système, et 
 - **React + TypeScript + Vite** : déjà fourni et cohérent avec le starter. Alternative : Next.js, non retenue pour éviter une migration inutile.
 - **Express + tRPC** : déjà fourni, typage de bout en bout et routes privées simples. Alternative : REST, possible pour les webhooks publics futurs.
 - **Drizzle + MySQL géré** : déjà fourni, migrations versionnées. Alternative : PostgreSQL externe ; cela augmenterait l’indépendance mais ajouterait une gestion d’infrastructure et un coût.
-- **Manus OAuth** : choix conforme au projet Webdev et suffisant pour un seul administrateur. Alternative email/password, non retenue car elle dupliquerait un système sensible.
+- **Login local username/password** : exigence explicite du propriétaire, kaonty tokana tsy misy public registration/reset. Ny session key dia derivé amin’ny scrypt avy amin’ny password voaaro, ka ny fanovana ny password dia manafoana ireo sessions taloha.
 - **LLM Gateway HTTP compatible OpenAI** : permet de changer de modèle/fournisseur via la couche serveur. Alternative SDK direct par fournisseur, moins interchangeable.
 - **Mémoire relationnelle explicite en v0.1** : vérifiable et sûre. Alternative embeddings/vector DB, reportée tant que les règles de pertinence et de rétention ne sont pas testées.
 
 ## Sécurité
 
-- Toutes les procédures Agent sont `adminProcedure` côté serveur.
+- Toutes les procédures Agent sont `adminProcedure` côté serveur, incluant la lecture d’une conversation.
+- Les APIs publiques sont limitées à la connexion/logout, `auth.me`, la santé et la configuration browser-safe ; aucune route OAuth n’est enregistrée.
+- La limitation des tentatives de connexion est appliquée côté serveur ; le message d’erreur ne distingue pas le nom d’utilisateur du mot de passe.
 - Les identités sont résolues depuis la session validée, jamais depuis un champ client.
 - Chaque ressource privée est filtrée par `ownerId`.
 - Les clés LLM restent dans l’environnement serveur.

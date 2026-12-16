@@ -2,10 +2,11 @@ import { z } from "zod";
 import { nanoid } from "nanoid";
 import { and, desc, eq } from "drizzle-orm";
 import { conversations, memories, messages, missions } from "../drizzle/schema";
-import { getDb, getConversation, listConversations, listMemories, listMessages, listMissions } from "./db";
+import { getDb, getConversation, listConversations, listMemories, listMessages, listMissions, upsertUser } from "./db";
 import { runAgent, AGENT_MODES, type AgentMode } from "./agent/core";
-import { COOKIE_NAME } from "@shared/const";
 import { getSessionCookieOptions } from "./_core/cookies";
+import { createAdminSession, createCsrfToken, CUSTOM_AUTH_COOKIE_NAME, CUSTOM_CSRF_COOKIE_NAME, CUSTOM_SESSION_TTL_MS, LOCAL_ADMIN_OPEN_ID, verifyAdminCredentials } from "./_core/customAuth";
+import { ENV } from "./_core/env";
 import { systemRouter } from "./_core/systemRouter";
 import { adminProcedure, publicProcedure, router } from "./_core/trpc";
 import { TRPCError } from "@trpc/server";
@@ -23,10 +24,24 @@ function ensureOwner(actualOwnerId: number, requestedOwnerId: number) {
 export const appRouter = router({
   system: systemRouter,
   auth: router({
-    me: publicProcedure.query(opts => opts.ctx.user),
+    me: publicProcedure.query(({ ctx }) => ctx.user ? ({ id: ctx.user.id, name: ctx.user.name, email: ctx.user.email, role: ctx.user.role }) : null),
+    login: publicProcedure.input(z.object({ username: z.string().trim().min(1).max(128), password: z.string().min(1).max(1024) })).mutation(async ({ ctx, input }) => {
+      const attemptKey = ctx.req.ip || ctx.req.socket?.remoteAddress || "unknown";
+      if (!await verifyAdminCredentials(input.username, input.password, attemptKey)) {
+        throw new TRPCError({ code: "UNAUTHORIZED", message: "Nom d’utilisateur ou mot de passe incorrect." });
+      }
+      const username = ENV.adminUsername.trim();
+      await upsertUser({ openId: LOCAL_ADMIN_OPEN_ID, name: username, email: null, loginMethod: "local", teamRole: null, role: "admin", lastSignedIn: new Date() });
+      const token = await createAdminSession(username);
+      const cookieOptions = getSessionCookieOptions(ctx.req);
+      ctx.res.cookie(CUSTOM_AUTH_COOKIE_NAME, token, { ...cookieOptions, maxAge: CUSTOM_SESSION_TTL_MS });
+      ctx.res.cookie(CUSTOM_CSRF_COOKIE_NAME, createCsrfToken(), { ...cookieOptions, httpOnly: false, maxAge: CUSTOM_SESSION_TTL_MS });
+      return { success: true } as const;
+    }),
     logout: publicProcedure.mutation(({ ctx }) => {
       const cookieOptions = getSessionCookieOptions(ctx.req);
-      ctx.res.clearCookie(COOKIE_NAME, { ...cookieOptions, maxAge: -1 });
+      ctx.res.clearCookie(CUSTOM_AUTH_COOKIE_NAME, cookieOptions);
+      ctx.res.clearCookie(CUSTOM_CSRF_COOKIE_NAME, { ...cookieOptions, httpOnly: false });
       return { success: true } as const;
     }),
   }),

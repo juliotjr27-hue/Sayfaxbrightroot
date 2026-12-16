@@ -297,10 +297,10 @@ describe("server-owned team role", () => {
     await expect(sdk.authenticateRequest(req)).rejects.toThrow("isolated role write failure");
     expect(mocks.records.get("team-user")).toMatchObject({ role: "admin", teamRole: "admin" });
 
-    // Ordinary login and the independent site role survive the role-only retry window.
+    // The legacy Manus session is not accepted by the application's username/password login.
     const { createContext } = await import("./_core/context");
     vi.advanceTimersByTime(29_999);
-    expect((await createContext({ req, res: {} } as never)).user).toMatchObject({ role: "admin", teamRole: null });
+    expect((await createContext({ req, res: {} } as never)).user).toBeNull();
     expect(mocks.post).toHaveBeenCalledTimes(1);
     vi.advanceTimersByTime(1);
     mocks.post.mockRejectedValue({ response: { status: 503 } });
@@ -542,15 +542,14 @@ describe("server-owned team role", () => {
     expect((await pendingB).teamRole).toBeNull();
   });
 
-  it("exposes teamRole cleanly on auth.me without internal columns", async () => {
+  it("does not treat a legacy Manus session as the custom application login", async () => {
     await sdk.syncOAuthUser(info("owner"));
     const req = await request();
     const { createContext } = await import("./_core/context");
     const { appRouter } = await import("./routers");
     const ctx = await createContext({ req, res: {} } as never);
     const me = await appRouter.createCaller(ctx).auth.me();
-    expect(me).toMatchObject({ openId: "team-user", teamRole: "owner", role: "user" });
-    expect(me && "teamRoleRevision" in me).toBe(false);
+    expect(me).toBeNull();
   });
 
   it("keeps personal and team account evidence isolated", async () => {

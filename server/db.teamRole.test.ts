@@ -28,7 +28,6 @@ beforeEach(async () => {
   vi.resetModules(); vi.clearAllMocks();
   // Mock driver never opens a socket; this is not a database migration test.
   vi.stubEnv("DATABASE_URL", "mysql://mock.invalid/isolated_unit_test");
-  vi.stubEnv("OWNER_OPEN_ID", "site-owner");
   query.where.mockResolvedValue([{ affectedRows: 1 }, undefined]);
   db = await import("./db");
 });
@@ -48,10 +47,12 @@ describe("nullable team role persistence", () => {
     }
   });
 
-  it("retains site-admin and lastSignedIn semantics independent of teamRole", async () => {
+  it("does not grant admin from an identity; role elevation must be explicit", async () => {
     const date = new Date("2026-01-01T00:00:00Z");
     await db.upsertUser({ openId: "site-owner", teamRole: "member", lastSignedIn: date });
-    expect(query.conflict.mock.calls[0][0].set).toMatchObject({ role: "admin", teamRole: "member", lastSignedIn: date });
+    expect(query.values.mock.calls[0][0]).not.toHaveProperty("role");
+    expect(query.conflict.mock.calls[0][0].set).toMatchObject({ teamRole: "member", lastSignedIn: date });
+    expect(query.conflict.mock.calls[0][0].set).not.toHaveProperty("role");
   });
 
   it("createUserIfAbsent inserts without onDuplicateKeyUpdate, handles ER_DUP_ENTRY cleanly, and rethrows other errors", async () => {
@@ -60,7 +61,6 @@ describe("nullable team role persistence", () => {
     expect(query.conflict).not.toHaveBeenCalled();
     expect(query.insertDirect).toHaveBeenCalledWith(expect.objectContaining({
       openId: "site-owner",
-      role: "admin",
       teamRole: "owner",
     }));
 

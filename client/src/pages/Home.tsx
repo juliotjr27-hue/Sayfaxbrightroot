@@ -7,7 +7,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { startLogin } from "@/const";
 import { Streamdown } from "streamdown";
 
 type Mode = "socratic" | "clarifier" | "challenger" | "counterexample";
@@ -26,7 +25,10 @@ export default function Home() {
   const [showMemory, setShowMemory] = useState(false);
   const [memoryDraft, setMemoryDraft] = useState("");
   const [memoryKind, setMemoryKind] = useState<"fact" | "preference" | "decision" | "context">("fact");
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
   const utils = trpc.useUtils();
+  const login = trpc.auth.login.useMutation({ onSuccess: async () => { setPassword(""); await utils.auth.me.invalidate(); } });
   const isAdmin = user?.role === "admin";
   const status = trpc.agent.status.useQuery(undefined, { enabled: isAdmin, retry: false });
   const conversations = trpc.agent.conversations.useQuery(undefined, { enabled: isAdmin });
@@ -41,8 +43,8 @@ export default function Home() {
   const activeMode = useMemo(() => modes.find(item => item.id === mode)!, [mode]);
 
   if (loading) return <div className="min-h-screen bg-[#f6f7f4] flex items-center justify-center text-[#25312b]">Chargement de la session…</div>;
-  if (!user) return <div className="min-h-screen bg-[#f6f7f4] flex items-center justify-center"><div className="w-full max-w-md p-8 rounded-3xl bg-white border border-[#dce5dd] shadow-sm"><p className="text-xs uppercase tracking-[0.25em] text-[#567264]">AI L’ÉCART</p><h1 className="mt-4 text-3xl font-semibold text-[#183126]">Un espace pour penser juste.</h1><p className="mt-3 text-sm leading-6 text-[#63736a]">Cette plateforme est privée. Connecte-toi avec le compte administrateur autorisé.</p><Button className="mt-7 w-full bg-[#1f5c43] hover:bg-[#174b36]" onClick={() => startLogin()}>Ouvrir la session</Button></div></div>;
-  if (!isAdmin) return <div className="min-h-screen bg-[#f6f7f4] flex items-center justify-center"><div className="w-full max-w-md p-8 rounded-3xl bg-white border border-red-100"><ShieldCheck className="h-8 w-8 text-red-500" /><h1 className="mt-4 text-2xl font-semibold text-[#183126]">Accès administrateur requis</h1><p className="mt-3 text-sm text-[#63736a]">Cette plateforme n’est pas un espace client. Ton identité est authentifiée mais n’est pas autorisée comme administrateur.</p><p className="mt-4 rounded-xl bg-[#f6f7f4] p-3 text-xs text-[#63736a]">Identifiant Manus de ce compte (openId) : <code className="mt-2 block break-all">{user.openId}</code></p><Button variant="outline" className="mt-6" onClick={() => void logout()}><LogOut className="mr-2 h-4 w-4" />Se déconnecter</Button></div></div>;
+  if (!user) return <div className="min-h-screen bg-[#f6f7f4] flex items-center justify-center p-5"><form onSubmit={event => { event.preventDefault(); login.mutate({ username, password }); }} className="w-full max-w-md rounded-3xl border border-[#dce5dd] bg-white p-8 shadow-sm"><p className="text-xs uppercase tracking-[0.25em] text-[#567264]">AI L’ÉCART</p><h1 className="mt-4 text-3xl font-semibold text-[#183126]">Connexion à l’espace privé</h1><p className="mt-3 text-sm leading-6 text-[#63736a]">Entre le nom d’utilisateur et le mot de passe configurés pour cet espace. Aucun compte ne peut être créé depuis cette page.</p><label className="mt-6 block text-sm font-medium text-[#31483b]" htmlFor="admin-username">Nom d’utilisateur</label><input id="admin-username" name="username" autoComplete="username" required value={username} onChange={event => setUsername(event.target.value)} className="mt-2 h-11 w-full rounded-xl border border-[#cbd9ce] bg-white px-3 text-sm outline-none focus:border-[#83a990]" /><label className="mt-4 block text-sm font-medium text-[#31483b]" htmlFor="admin-password">Mot de passe</label><input id="admin-password" name="password" type="password" autoComplete="current-password" required value={password} onChange={event => setPassword(event.target.value)} className="mt-2 h-11 w-full rounded-xl border border-[#cbd9ce] bg-white px-3 text-sm outline-none focus:border-[#83a990]" />{login.error && <p role="alert" className="mt-3 text-sm text-red-700">Identifiants incorrects ou service temporairement indisponible.</p>}<Button type="submit" disabled={!username.trim() || !password || login.isPending} className="mt-6 w-full bg-[#1f5c43] hover:bg-[#174b36]">{login.isPending ? "Vérification…" : "Se connecter"}</Button><p className="mt-4 text-xs leading-5 text-[#829087]">L’accès à l’application et à ses données est réservé à l’administrateur.</p></form></div>;
+  if (!isAdmin) return <div className="min-h-screen bg-[#f6f7f4] flex items-center justify-center"><div className="w-full max-w-md p-8 rounded-3xl bg-white border border-red-100"><ShieldCheck className="h-8 w-8 text-red-500" /><h1 className="mt-4 text-2xl font-semibold text-[#183126]">Accès administrateur requis</h1><p className="mt-3 text-sm text-[#63736a]">Cette session n’est pas autorisée pour l’espace administrateur.</p><Button variant="outline" className="mt-6" onClick={() => void logout()}><LogOut className="mr-2 h-4 w-4" />Se déconnecter</Button></div></div>;
 
   const submit = () => { const content = draft.trim(); if (!content || send.isPending) return; send.mutate({ conversationId: activeId, mode, content }); };
   const startNew = () => { createConversation.mutate({ title: "Nouvelle mission", mode }); };
