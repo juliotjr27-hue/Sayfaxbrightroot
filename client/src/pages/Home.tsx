@@ -1,25 +1,70 @@
+import { useMemo, useState } from "react";
+import { BrainCircuit, CheckCircle2, ChevronRight, CircleDashed, Database, LogOut, MessageSquare, Plus, Send, ShieldCheck, Sparkles, Target, X } from "lucide-react";
+import { useAuth } from "@/_core/hooks/useAuth";
+import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
-import { Loader2 } from "lucide-react";
-import { Streamdown } from 'streamdown';
+import { Textarea } from "@/components/ui/textarea";
+import { Badge } from "@/components/ui/badge";
+import { Separator } from "@/components/ui/separator";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { startLogin } from "@/const";
+import { Streamdown } from "streamdown";
 
-/**
- * All content in this page are only for example, replace with your own feature implementation
- * When building pages, remember your instructions in Frontend Workflow, Frontend Best Practices, Design Guide and Common Pitfalls
- */
+type Mode = "socratic" | "clarifier" | "challenger" | "counterexample";
+const modes: Array<{ id: Mode; label: string; description: string }> = [
+  { id: "socratic", label: "Socratique", description: "Comprendre avant de conclure" },
+  { id: "clarifier", label: "Clarifier", description: "Rendre la demande précise" },
+  { id: "challenger", label: "Challenger", description: "Tester les hypothèses" },
+  { id: "counterexample", label: "Contre-exemple", description: "Chercher ce qui invalide" },
+];
+
 export default function Home() {
-  // If theme is switchable in App.tsx, we can implement theme toggling like this:
-  // const { theme, toggleTheme } = useTheme();
+  const { user, loading, logout } = useAuth();
+  const [activeId, setActiveId] = useState<string | undefined>();
+  const [mode, setMode] = useState<Mode>("socratic");
+  const [draft, setDraft] = useState("");
+  const [showMemory, setShowMemory] = useState(false);
+  const [memoryDraft, setMemoryDraft] = useState("");
+  const [memoryKind, setMemoryKind] = useState<"fact" | "preference" | "decision" | "context">("fact");
+  const utils = trpc.useUtils();
+  const isAdmin = user?.role === "admin";
+  const status = trpc.agent.status.useQuery(undefined, { enabled: isAdmin, retry: false });
+  const conversations = trpc.agent.conversations.useQuery(undefined, { enabled: isAdmin });
+  const missions = trpc.agent.missions.useQuery(undefined, { enabled: isAdmin });
+  const memories = trpc.agent.memories.useQuery(undefined, { enabled: isAdmin });
+  const active = trpc.agent.conversation.useQuery({ id: activeId! }, { enabled: Boolean(activeId) && isAdmin });
+  const send = trpc.agent.send.useMutation({
+    onSuccess: data => { setDraft(""); setActiveId(data.conversationId); void utils.agent.conversations.invalidate(); void utils.agent.conversation.invalidate({ id: data.conversationId }); },
+  });
+  const createConversation = trpc.agent.createConversation.useMutation({ onSuccess: data => { setActiveId(data.id); setMode(data.mode as Mode); void utils.agent.conversations.invalidate(); } });
+  const saveMemory = trpc.agent.saveMemory.useMutation({ onSuccess: () => { setMemoryDraft(""); void utils.agent.memories.invalidate(); } });
+  const activeMode = useMemo(() => modes.find(item => item.id === mode)!, [mode]);
 
-  return (
-    <div className="min-h-screen flex flex-col">
-      <main>
-        {/* Example: lucide-react for icons */}
-        <Loader2 className="animate-spin" />
-        Example Page
-        {/* Example: Streamdown for markdown rendering */}
-        <Streamdown>Any **markdown** content</Streamdown>
-        <Button variant="default">Example Button</Button>
+  if (loading) return <div className="min-h-screen bg-[#f6f7f4] flex items-center justify-center text-[#25312b]">Chargement de la session…</div>;
+  if (!user) return <div className="min-h-screen bg-[#f6f7f4] flex items-center justify-center"><div className="w-full max-w-md p-8 rounded-3xl bg-white border border-[#dce5dd] shadow-sm"><p className="text-xs uppercase tracking-[0.25em] text-[#567264]">AI L’ÉCART</p><h1 className="mt-4 text-3xl font-semibold text-[#183126]">Un espace pour penser juste.</h1><p className="mt-3 text-sm leading-6 text-[#63736a]">Cette plateforme est privée. Connecte-toi avec le compte administrateur autorisé.</p><Button className="mt-7 w-full bg-[#1f5c43] hover:bg-[#174b36]" onClick={() => startLogin()}>Ouvrir la session</Button></div></div>;
+  if (!isAdmin) return <div className="min-h-screen bg-[#f6f7f4] flex items-center justify-center"><div className="w-full max-w-md p-8 rounded-3xl bg-white border border-red-100"><ShieldCheck className="h-8 w-8 text-red-500" /><h1 className="mt-4 text-2xl font-semibold text-[#183126]">Accès administrateur requis</h1><p className="mt-3 text-sm text-[#63736a]">Cette plateforme n’est pas un espace client. Ton identité est authentifiée mais n’est pas autorisée comme administrateur.</p><Button variant="outline" className="mt-6" onClick={() => void logout()}><LogOut className="mr-2 h-4 w-4" />Se déconnecter</Button></div></div>;
+
+  const submit = () => { const content = draft.trim(); if (!content || send.isPending) return; send.mutate({ conversationId: activeId, mode, content }); };
+  const startNew = () => { createConversation.mutate({ title: "Nouvelle mission", mode }); };
+  return <div className="min-h-screen bg-[#f6f7f4] text-[#1e2d26]">
+    <div className="flex min-h-screen">
+      <aside className="hidden w-[300px] shrink-0 border-r border-[#dce5dd] bg-[#eef2ed] lg:flex lg:flex-col">
+        <div className="px-6 pt-7 pb-5"><div className="flex items-center gap-3"><div className="h-10 w-10 rounded-2xl bg-[#1f5c43] text-[#eef7ef] flex items-center justify-center"><BrainCircuit className="h-5 w-5" /></div><div><p className="font-semibold tracking-tight text-[#183126]">AI L’ÉCART</p><p className="text-[11px] uppercase tracking-[0.18em] text-[#6b7e72]">Agent privé</p></div></div></div>
+        <div className="px-4"><Button onClick={startNew} className="w-full justify-start gap-2 bg-[#1f5c43] hover:bg-[#174b36]"><Plus className="h-4 w-4" />Nouvelle mission</Button></div>
+        <div className="mt-7 px-4"><p className="px-2 text-[10px] uppercase tracking-[0.2em] text-[#789080]">Conversations</p><ScrollArea className="mt-2 h-[calc(100vh-285px)]"><div className="space-y-1 pr-1">{(conversations.data ?? []).map(item => <button key={item.id} onClick={() => { setActiveId(item.id); setMode(item.mode as Mode); }} className={`w-full rounded-xl px-3 py-3 text-left transition ${activeId === item.id ? "bg-white shadow-sm" : "hover:bg-white/60"}`}><div className="flex items-start gap-2"><MessageSquare className="mt-0.5 h-4 w-4 shrink-0 text-[#6d8a79]" /><span className="min-w-0 truncate text-sm text-[#31483b]">{item.title}</span></div><p className="mt-1 pl-6 text-[11px] text-[#8a9a90]">{item.mode}</p></button>)}{(conversations.data ?? []).length === 0 && <p className="px-2 py-4 text-xs leading-5 text-[#829087]">Aucune conversation. Lance une première demande pour commencer.</p>}</div></ScrollArea></div>
+        <div className="mt-auto border-t border-[#dce5dd] px-5 py-4"><div className="flex items-center justify-between"><div className="min-w-0"><p className="truncate text-sm font-medium text-[#31483b]">{user.name || user.email}</p><p className="text-[11px] text-[#7e9184]">Administrateur</p></div><button onClick={() => void logout()} className="rounded-lg p-2 text-[#759080] hover:bg-white hover:text-[#b14747]" aria-label="Se déconnecter"><LogOut className="h-4 w-4" /></button></div></div>
+      </aside>
+      <main className="flex min-w-0 flex-1 flex-col">
+        <header className="flex min-h-[82px] items-center justify-between border-b border-[#dce5dd] bg-[#f6f7f4]/90 px-5 backdrop-blur md:px-9"><div><p className="text-[10px] uppercase tracking-[0.22em] text-[#789080]">Espace de raisonnement</p><h1 className="mt-1 text-xl font-semibold tracking-tight text-[#183126]">Conduire une mission avec discernement</h1></div><div className="flex items-center gap-2"><Badge variant="outline" className="border-[#bbd0c0] bg-[#eff7f0] text-[#356047]"><span className="mr-1.5 h-1.5 w-1.5 rounded-full bg-[#4c9b69]" />{status.data?.governance ?? "Vérification…"}</Badge><button className="rounded-xl border border-[#dce5dd] bg-white p-2 text-[#668273] lg:hidden" onClick={startNew}><Plus className="h-4 w-4" /></button></div></header>
+        <div className="flex flex-1 flex-col xl:flex-row">
+          <section className="flex min-h-[calc(100vh-82px)] min-w-0 flex-1 flex-col">
+            <div className="flex-1 overflow-y-auto px-5 py-7 md:px-10"><div className="mx-auto max-w-3xl">{!active.data && !active.isLoading && <div className="rounded-[28px] border border-[#dce5dd] bg-white p-7 shadow-[0_12px_40px_rgba(49,72,59,0.05)]"><div className="flex items-start gap-4"><div className="rounded-2xl bg-[#e7f1e8] p-3 text-[#1f5c43]"><Sparkles className="h-5 w-5" /></div><div><p className="text-sm font-medium text-[#365442]">L’agent est prêt à observer.</p><h2 className="mt-2 text-2xl font-semibold leading-tight text-[#183126]">Quelle situation veux-tu comprendre, décider ou construire ?</h2><p className="mt-3 max-w-xl text-sm leading-6 text-[#6f8176]">Commence par les faits disponibles. L’ÉCART t’aidera à séparer observation, hypothèse, preuve et prochaine action.</p></div></div><div className="mt-8 grid gap-3 sm:grid-cols-3"><button onClick={() => setDraft("Je veux résoudre cette situation : ")} className="rounded-2xl border border-[#dce5dd] p-4 text-left hover:border-[#9ab9a4] hover:bg-[#f7fbf7]"><Target className="h-4 w-4 text-[#568169]" /><p className="mt-3 text-sm font-medium">Résoudre</p><p className="mt-1 text-xs text-[#7a8c81]">Examiner un problème réel</p></button><button onClick={() => setDraft("Je dois décider entre ces options : ")} className="rounded-2xl border border-[#dce5dd] p-4 text-left hover:border-[#9ab9a4] hover:bg-[#f7fbf7]"><ChevronRight className="h-4 w-4 text-[#568169]" /><p className="mt-3 text-sm font-medium">Décider</p><p className="mt-1 text-xs text-[#7a8c81]">Rendre un choix explicite</p></button><button onClick={() => setDraft("Je veux construire ce projet : ")} className="rounded-2xl border border-[#dce5dd] p-4 text-left hover:border-[#9ab9a4] hover:bg-[#f7fbf7]"><CheckCircle2 className="h-4 w-4 text-[#568169]" /><p className="mt-3 text-sm font-medium">Construire</p><p className="mt-1 text-xs text-[#7a8c81]">Passer de l’idée à l’action</p></button></div></div>}{active.isLoading && <div className="py-10 text-center text-sm text-[#7a8c81]">Chargement de la mission…</div>}{active.data?.messages.map(message => <div key={message.id} className={`mb-5 flex ${message.role === "user" ? "justify-end" : "justify-start"}`}><div className={`max-w-[88%] rounded-3xl px-5 py-4 ${message.role === "user" ? "bg-[#1f5c43] text-white" : "border border-[#dce5dd] bg-white text-[#30473a] shadow-sm"}`}><div className="mb-2 text-[10px] uppercase tracking-[0.18em] opacity-60">{message.role === "user" ? "Toi" : "AI L’ÉCART"}</div>{message.role === "assistant" ? <div className="prose prose-sm max-w-none prose-p:leading-6 prose-headings:text-[#183126] prose-strong:text-[#183126]"><Streamdown>{message.content}</Streamdown></div> : <p className="whitespace-pre-wrap text-sm leading-6">{message.content}</p>}</div></div>)}{send.isPending && <div className="mb-5 flex justify-start"><div className="flex items-center gap-2 rounded-3xl border border-[#dce5dd] bg-white px-5 py-4 text-sm text-[#718478]"><CircleDashed className="h-4 w-4 animate-spin" />L’agent observe et construit son raisonnement…</div></div>}{send.error && <div className="mb-5 rounded-2xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-700">{send.error.message}</div>}</div></div>
+            <div className="border-t border-[#dce5dd] bg-[#f6f7f4] px-5 py-5 md:px-10"><div className="mx-auto max-w-3xl"><div className="mb-3 flex flex-wrap items-center gap-2">{modes.map(item => <button key={item.id} onClick={() => setMode(item.id)} className={`rounded-full border px-3 py-1.5 text-xs transition ${mode === item.id ? "border-[#9ab9a4] bg-[#e7f1e8] text-[#2d6245]" : "border-[#dce5dd] bg-white text-[#7a8c81] hover:border-[#b6cabc]"}`}>{item.label}</button>)}<span className="ml-auto hidden text-xs text-[#8a9a90] md:inline">{activeMode.description}</span></div><div className="flex items-end gap-3 rounded-3xl border border-[#cbd9ce] bg-white p-3 shadow-sm focus-within:border-[#83a990]"><Textarea value={draft} onChange={event => setDraft(event.target.value)} onKeyDown={event => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); submit(); } }} placeholder="Décris les faits, le contexte et ce que tu cherches à obtenir…" className="min-h-[68px] resize-none border-0 bg-transparent p-2 shadow-none focus-visible:ring-0" /><Button onClick={submit} disabled={!draft.trim() || send.isPending} className="h-11 w-11 shrink-0 rounded-2xl bg-[#1f5c43] p-0 hover:bg-[#174b36]" aria-label="Envoyer"><Send className="h-4 w-4" /></Button></div><p className="mt-2 text-[11px] text-[#829087]">Entrée pour envoyer · Maj+Entrée pour une nouvelle ligne · aucune action externe n’est déclenchée sans outil réel et validation.</p></div></div>
+          </section>
+          <aside className="hidden w-[300px] shrink-0 border-l border-[#dce5dd] bg-[#f0f4ef] px-5 py-7 xl:block"><div><div className="flex items-center justify-between"><p className="text-[10px] uppercase tracking-[0.2em] text-[#789080]">État du système</p><span className="h-2 w-2 rounded-full bg-[#4c9b69]" /></div><div className="mt-4 space-y-3"><div className="rounded-2xl border border-[#dce5dd] bg-white p-4"><div className="flex items-center gap-3"><BrainCircuit className="h-4 w-4 text-[#568169]" /><p className="text-sm font-medium">Gouvernance</p></div><p className="mt-2 text-xs leading-5 text-[#718478]">ADN L’ÉCART actif à chaque appel réel du modèle.</p></div><div className="rounded-2xl border border-[#dce5dd] bg-white p-4"><div className="flex items-center gap-3"><Database className="h-4 w-4 text-[#568169]" /><p className="text-sm font-medium">Mémoire</p></div><p className="mt-2 text-xs leading-5 text-[#718478]">{memories.data?.length ?? 0} élément(s) explicite(s)</p><button onClick={() => setShowMemory(true)} className="mt-3 text-xs font-medium text-[#356047] hover:underline">Ajouter une mémoire</button></div><div className="rounded-2xl border border-[#dce5dd] bg-white p-4"><div className="flex items-center gap-3"><Target className="h-4 w-4 text-[#568169]" /><p className="text-sm font-medium">Missions</p></div><p className="mt-2 text-xs leading-5 text-[#718478]">{missions.data?.length ?? 0} mission(s) persistée(s)</p></div></div></div><Separator className="my-7 bg-[#dce5dd]" /><p className="text-xs leading-5 text-[#819287]">Les paiements, webhooks et outils externes ne sont pas simulés dans cette version. Ils seront ajoutés séparément avec leurs vrais tests de connexion.</p></aside>
+        </div>
       </main>
     </div>
-  );
+    {showMemory && <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#183126]/30 p-5"><div className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl"><div className="flex items-center justify-between"><div><p className="text-[10px] uppercase tracking-[0.2em] text-[#789080]">Mémoire explicite</p><h2 className="mt-1 text-xl font-semibold text-[#183126]">Enregistrer un élément</h2></div><button onClick={() => setShowMemory(false)} className="rounded-xl p-2 text-[#789080] hover:bg-[#eef2ed]"><X className="h-4 w-4" /></button></div><div className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-4">{(["fact", "preference", "decision", "context"] as const).map(kind => <button key={kind} onClick={() => setMemoryKind(kind)} className={`rounded-xl border px-2 py-2 text-xs ${memoryKind === kind ? "border-[#9ab9a4] bg-[#e7f1e8] text-[#2d6245]" : "border-[#dce5dd]"}`}>{kind}</button>)}</div><Textarea value={memoryDraft} onChange={event => setMemoryDraft(event.target.value)} placeholder="Une information durable que l’agent pourra utiliser…" className="mt-4 min-h-28" /><div className="mt-4 flex justify-end gap-2"><Button variant="outline" onClick={() => setShowMemory(false)}>Annuler</Button><Button disabled={!memoryDraft.trim() || saveMemory.isPending} onClick={() => saveMemory.mutate({ kind: memoryKind, content: memoryDraft, importance: 3 })} className="bg-[#1f5c43] hover:bg-[#174b36]">Enregistrer</Button></div></div></div>}
+  </div>;
 }
