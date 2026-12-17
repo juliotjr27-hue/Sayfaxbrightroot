@@ -1,4 +1,5 @@
 import { invokeLLM, type Message as LlmMessage } from "../_core/llm";
+import { buildEcartCollaborationPlan, renderEcartModuleGuidance } from "./modules";
 import { ECART_SCOPE_GUIDANCE } from "./scope";
 
 export const ECART_OFFICIAL_TOOLS = [
@@ -78,12 +79,14 @@ export type AgentContext = {
 };
 
 export async function runAgent(context: AgentContext, input: string) {
+  const collaborationPlan = buildEcartCollaborationPlan(input);
   const memoryBlock = context.memories.length === 0
     ? "Aucune mémoire explicite pertinente n’est enregistrée."
     : context.memories.map(memory => `- [${memory.kind}; importance ${memory.importance}] ${memory.content}`).join("\n");
   const messages: LlmMessage[] = [
     { role: "system", content: ECART_GOVERNANCE },
     { role: "system", content: ECART_SCOPE_GUIDANCE },
+    { role: "system", content: renderEcartModuleGuidance(collaborationPlan) },
     { role: "system", content: `Contexte de mémoire explicite autorisé :\n${memoryBlock}` },
     ...context.messages.map(message => ({ role: message.role, content: message.content } as LlmMessage)),
     { role: "user", content: input },

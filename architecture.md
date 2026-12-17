@@ -1,79 +1,42 @@
-# AI L’ÉCART — Architecture technique v0.1
 
-## Périmètre de cette étape
+## Étape 3 — Architecture modulaire des expertises
 
-Cette première étape construit les fondations réellement exécutables : authentification Manus OAuth du projet, contrôle administrateur, conversations persistées, mémoire explicite, missions de base et Agent Core gouverné par l’ADN L’ÉCART. Les paiements, webhooks et intégrations externes ne sont pas simulés et restent des étapes ultérieures.
+L’architecture spécialisée est portée par `server/agent/modules.ts`. Elle ne crée pas douze agents indépendants : elle définit des contrats d’expertise que le noyau L’ÉCART peut mobiliser lorsque la situation le justifie.
 
-## Architecture globale
+### Noyau central et modules
 
 ```text
-Navigateur administrateur
-        |
-        v
-React + Wouter + tRPC client
-        |
-        v
-Express /api/trpc  ---- /api/health
-        |
-        +--> Auth/session Manus OAuth -> users + role admin
-        |
-        +--> Agent Router
-        |       |
-        |       +--> Conversation/Mission/Memory repositories -> MySQL/Drizzle
-        |       |
-        |       +--> Agent Core
-        |               |
-        |               +--> ADN L’ÉCART Governance
-        |               +--> Context builder (conversation + memories)
-        |               +--> LLM Gateway (MANUS_API_URL, fournisseur interchangeable)
-        |               +--> Verification envelope (faits, hypothèses, inconnues, limites)
-        |
-        +--> futurs Tool adapters / Orchestrator / Webhooks
+Demande client
+    |
+    v
+Agent Core / L’ÉCART
+    |  comprend la situation, identifie le vrai problème
+    |  détermine les expertises nécessaires
+    v
+Sélection contextuelle des modules
+    |
+    +--> 0, 1 ou plusieurs contrats d’expertise pertinents
+    |       domaine, méthodes, capacités, limites, conditions, critères qualité
+    v
+Plan de collaboration
+    |  contributions séparées, contradictions examinées
+    v
+Synthèse et validation par L’ÉCART
+    |
+    v
+Couche d’exécution : directe, outil externe, automatisation ou humaine
 ```
 
-## Rôle des composants
+Chaque module possède un domaine, des expertises, des méthodes, des capacités, des limites, des conditions d’utilisation, des mots-signaux et des critères de qualité. Le registre contient une base initiale pour Business & Management, Marketing, Vente & Commerce, Finance & Comptabilité, Psychologie & Comportement humain, Communication, Automatisation & Technologie, Développement web & digital, Data Analysis, Pédagogie & Formation, Design & Audiovisuel et Logistique & Opérations.
 
-- **Frontend** : espace privé mono-administrateur, conversations, missions, mémoire et état de l’agent.
-- **Backend Express/tRPC** : frontière serveur, validation Zod, autorisation, orchestration des appels de domaine.
-- **Database MySQL + Drizzle** : utilisateurs, conversations, messages, mémoires et missions. Les clés et données privées restent côté serveur.
-- **Auth** : Manus OAuth fourni par le starter, cookie `webdev_app_session`, validation serveur existante. Le rôle applicatif `admin` limite l’accès aux procédures Agent.
-- **Agent Core** : transforme une demande en contexte gouverné, appelle le LLM réel et persiste le résultat. Il ne donne jamais à l’UI un accès aux clés.
-- **ADN Governance** : couche centrale versionnée dans le code. Elle porte les trois fondements (regard-pensée, systèmes, transmission), les outils officiels et la logique « réalité → problème → besoin → outil ». Elle sélectionne les outils pertinents au lieu d’appliquer une checklist fixe.
-- **Périmètre d’intervention** : Business est prioritaire, sans limiter artificiellement les demandes. Le système reste ouvert à d’autres compétences et choisit entre exécution directe, outils externes réellement connectés, coordination humaine ou limitation explicite. Cette couche se trouve dans `server/agent/scope.ts` et n’implémente pas encore de modules spécialisés.
-- **LLM Gateway** : utilise le helper `invokeLLM` et `MANUS_API_URL`. Le fournisseur est remplaçable car le domaine Agent Core ne dépend pas directement d’un SDK fournisseur.
-- **Mémoire** : uniquement explicite dans v0.1. Les mémoires sont créées par l’administrateur ou plus tard par une action contrôlée ; elles sont injectées dans le contexte seulement lorsqu’elles appartiennent à l’administrateur.
-- **Missions** : état persistant séparé des conversations, avec transitions visibles. L’exécution automatique et les validations humaines seront ajoutées sans mélanger les contextes.
+Ces modules sont des fournisseurs de contributions. Ils ne déterminent pas le problème, ne prennent pas la décision finale et ne doivent pas être révélés mécaniquement dans la conversation client. L’ADN L’ÉCART reste supérieur au registre et peut choisir de ne mobiliser aucun module.
 
-## Gouvernance réelle de l’ADN L’ÉCART
+### Sélection et collaboration
 
-À chaque réponse, le backend fournit à l’Agent Core :
+`selectEcartModules()` utilise les signaux de la demande pour produire une sélection limitée et contextuelle. La sélection est une hypothèse de travail, pas une preuve que l’expertise est suffisante. `buildEcartCollaborationPlan()` ajoute les règles de collaboration et de validation : contribution dans le domaine, incertitudes, contradictions, cohérence avec les faits et test du résultat. `renderEcartModuleGuidance()` transforme le plan en consigne interne injectée dans l’appel LLM.
 
-1. le contrat de gouvernance ADN ;
-2. les derniers messages de la conversation ;
-3. les mémoires explicitement enregistrées et pertinentes ;
-4. une consigne de sélection contextuelle des outils officiels et d’intervention dans les domaines Résoudre, Décider ou Construire.
-5. le périmètre d’intervention et la vérification des capacités réellement disponibles.
+La version actuelle prépare l’orchestration sans exécuter artificiellement tous les modules ni multiplier les appels LLM. Les modules n’ont pas encore de bases de connaissances, d’outils propres ou de connecteurs externes autonomes. Cela sera ajouté module par module, après vérification des capacités réelles, sans modifier le noyau ADN.
 
-Le modèle IA est donc une capacité de traitement appelée par le système, et non l’autorité intellectuelle du système. Les réponses sont persistées avec leur rôle. Les actions externes ne sont pas encore déclenchées par cette version.
+### Évolutivité
 
-## Choix techniques et alternatives
-
-- **React + TypeScript + Vite** : déjà fourni et cohérent avec le starter. Alternative : Next.js, non retenue pour éviter une migration inutile.
-- **Express + tRPC** : déjà fourni, typage de bout en bout et routes privées simples. Alternative : REST, possible pour les webhooks publics futurs.
-- **Drizzle + MySQL géré** : déjà fourni, migrations versionnées. Alternative : PostgreSQL externe ; cela augmenterait l’indépendance mais ajouterait une gestion d’infrastructure et un coût.
-- **Manus OAuth** : choix conforme au projet Webdev et suffisant pour un seul administrateur. Alternative email/password, non retenue car elle dupliquerait un système sensible.
-- **LLM Gateway HTTP compatible OpenAI** : permet de changer de modèle/fournisseur via la couche serveur. Alternative SDK direct par fournisseur, moins interchangeable.
-- **Mémoire relationnelle explicite en v0.1** : vérifiable et sûre. Alternative embeddings/vector DB, reportée tant que les règles de pertinence et de rétention ne sont pas testées.
-
-## Sécurité
-
-- Toutes les procédures Agent sont `adminProcedure` côté serveur.
-- Les identités sont résolues depuis la session validée, jamais depuis un champ client.
-- Chaque ressource privée est filtrée par `ownerId`.
-- Les clés LLM restent dans l’environnement serveur.
-- Aucun paiement, webhook ou action irréversible n’est prétendu opérationnel dans cette étape.
-- Les logs ne contiennent ni token, ni clé, ni contenu sensible inutile.
-
-## Limites connues
-
-Le LLM intégré utilise l’allocation AI du projet et peut être soumis à des quotas. Les intégrations tierces, les paiements Zopayo, les automatisations persistantes et l’exécution d’outils réels nécessiteront des contrats API, secrets protégés et tests d’intégration séparés. Le MySQL géré est partagé entre développement et publication : les migrations doivent rester additives et les tests d’écriture utiliser l’environnement isolé prévu par Webdev.
+Pour ajouter un module, il faut ajouter un contrat complet dans `ECART_SPECIALIZED_MODULES`, avec ses limites et critères qualité, puis des tests de sélection et de non-sélection. La désactivation peut se faire en retirant le module du registre ou via un futur statut de disponibilité. Une future couche d’adapters pourra fournir des données ou outils spécialisés, mais elle devra rester derrière le même plan de validation L’ÉCART.
