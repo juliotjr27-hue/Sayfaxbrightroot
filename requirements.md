@@ -20,6 +20,9 @@
 - Sélection contextuelle des outils officiels L’ÉCART, sans appliquer une checklist fixe.
 - Processus : comprendre, identifier le vrai problème, séparer connu/inconnu, déterminer le besoin, sélectionner les outils, raisonner, intervenir, tester, livrer, suivre et réviser.
 - Domaines d’intervention : Résoudre, Décider et Construire.
+- Périmètre Business prioritaire mais ouvert aux autres domaines lorsque la demande le nécessite.
+- Détermination explicite du mode d’intervention : exécution directe, outils externes, coordination humaine ou limitation.
+- Aucune capacité annoncée sans vérification réelle ; toute exécution est suivie d’une vérification du résultat.
 - Appel LLM serveur réel via le gateway du projet.
 - Persistance des messages.
 - Mémoires explicites créées par l’administrateur.

@@ -39,6 +39,7 @@ Express /api/trpc  ---- /api/health
 - **Auth** : Manus OAuth fourni par le starter, cookie `webdev_app_session`, validation serveur existante. Le rôle applicatif `admin` limite l’accès aux procédures Agent.
 - **Agent Core** : transforme une demande en contexte gouverné, appelle le LLM réel et persiste le résultat. Il ne donne jamais à l’UI un accès aux clés.
 - **ADN Governance** : couche centrale versionnée dans le code. Elle porte les trois fondements (regard-pensée, systèmes, transmission), les outils officiels et la logique « réalité → problème → besoin → outil ». Elle sélectionne les outils pertinents au lieu d’appliquer une checklist fixe.
+- **Périmètre d’intervention** : Business est prioritaire, sans limiter artificiellement les demandes. Le système reste ouvert à d’autres compétences et choisit entre exécution directe, outils externes réellement connectés, coordination humaine ou limitation explicite. Cette couche se trouve dans `server/agent/scope.ts` et n’implémente pas encore de modules spécialisés.
 - **LLM Gateway** : utilise le helper `invokeLLM` et `MANUS_API_URL`. Le fournisseur est remplaçable car le domaine Agent Core ne dépend pas directement d’un SDK fournisseur.
 - **Mémoire** : uniquement explicite dans v0.1. Les mémoires sont créées par l’administrateur ou plus tard par une action contrôlée ; elles sont injectées dans le contexte seulement lorsqu’elles appartiennent à l’administrateur.
 - **Missions** : état persistant séparé des conversations, avec transitions visibles. L’exécution automatique et les validations humaines seront ajoutées sans mélanger les contextes.
@@ -51,6 +52,7 @@ Express /api/trpc  ---- /api/health
 2. les derniers messages de la conversation ;
 3. les mémoires explicitement enregistrées et pertinentes ;
 4. une consigne de sélection contextuelle des outils officiels et d’intervention dans les domaines Résoudre, Décider ou Construire.
+5. le périmètre d’intervention et la vérification des capacités réellement disponibles.
 
 Le modèle IA est donc une capacité de traitement appelée par le système, et non l’autorité intellectuelle du système. Les réponses sont persistées avec leur rôle. Les actions externes ne sont pas encore déclenchées par cette version.
 

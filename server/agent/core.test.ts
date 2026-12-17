@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ECART_GOVERNANCE, ECART_OFFICIAL_TOOLS } from "./core";
+import { ECART_BUSINESS_DOMAINS, ECART_INTERVENTION_MODES, ECART_OPEN_DOMAINS, ECART_SCOPE_GUIDANCE } from "./scope";
 
 describe("ADN L’ÉCART governance", () => {
   it("contains the identity, foundations and central logic", () => {
@@ -37,5 +38,14 @@ describe("ADN L’ÉCART governance", () => {
     expect(ECART_GOVERNANCE).toContain("Ne réponds pas avec des rubriques mécaniques");
     expect(ECART_GOVERNANCE).toContain("Ne révèle pas les outils internes");
     expect(ECART_GOVERNANCE).toContain("Ne dis jamais qu’une demande a été envoyée");
+  });
+
+  it("keeps the intervention scope open and capability claims verifiable", () => {
+    expect(ECART_BUSINESS_DOMAINS).toContain("Marketing & Acquisition Clients");
+    expect(ECART_BUSINESS_DOMAINS).toContain("Création de Sites Web & Solutions Digitales");
+    expect(ECART_OPEN_DOMAINS).toContain("Pédagogie");
+    expect(ECART_INTERVENTION_MODES).toEqual(["direct_execution", "external_tools", "human_coordination", "limitation"]);
+    expect(ECART_SCOPE_GUIDANCE).toContain("Ne refuse pas automatiquement une demande");
+    expect(ECART_SCOPE_GUIDANCE).toContain("Aucune capacité ne doit être déclarée disponible sans vérification");
   });
 });

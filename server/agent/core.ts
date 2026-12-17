@@ -1,4 +1,5 @@
 import { invokeLLM, type Message as LlmMessage } from "../_core/llm";
+import { ECART_SCOPE_GUIDANCE } from "./scope";
 
 export const ECART_OFFICIAL_TOOLS = [
   "Observation",
@@ -82,6 +83,7 @@ export async function runAgent(context: AgentContext, input: string) {
     : context.memories.map(memory => `- [${memory.kind}; importance ${memory.importance}] ${memory.content}`).join("\n");
   const messages: LlmMessage[] = [
     { role: "system", content: ECART_GOVERNANCE },
+    { role: "system", content: ECART_SCOPE_GUIDANCE },
     { role: "system", content: `Contexte de mémoire explicite autorisé :\n${memoryBlock}` },
     ...context.messages.map(message => ({ role: message.role, content: message.content } as LlmMessage)),
     { role: "user", content: input },
