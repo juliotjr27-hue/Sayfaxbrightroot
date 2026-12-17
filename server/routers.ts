@@ -33,7 +33,7 @@ export const appRouter = router({
     status: adminProcedure.query(({ ctx }) => ({
       status: "ready" as const,
       identity: ctx.user.name || ctx.user.email || "Administrateur",
-      governance: "ADN L’ÉCART actif" as const,
+      governance: "Méthode de travail active" as const,
       capabilities: ["reasoning", "memory", "missions"] as const,
     })),
     conversations: adminProcedure.query(({ ctx }) => listConversations(ctx.user.id)),

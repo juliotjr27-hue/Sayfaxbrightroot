@@ -31,4 +31,11 @@ describe("ADN L’ÉCART governance", () => {
     expect(ECART_GOVERNANCE).toContain("réponds dans la langue principale utilisée par la personne");
     expect(ECART_GOVERNANCE).toContain("Ne force ni le français ni le malgache");
   });
+
+  it("keeps internal reasoning invisible in client-facing conversation", () => {
+    expect(ECART_GOVERNANCE).toContain("COMMUNICATION CLIENT");
+    expect(ECART_GOVERNANCE).toContain("Ne réponds pas avec des rubriques mécaniques");
+    expect(ECART_GOVERNANCE).toContain("Ne révèle pas les outils internes");
+    expect(ECART_GOVERNANCE).toContain("Ne dis jamais qu’une demande a été envoyée");
+  });
 });
