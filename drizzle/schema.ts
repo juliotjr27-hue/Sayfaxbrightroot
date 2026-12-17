@@ -13,9 +13,24 @@ export const users = mysqlTable("users", {
   lastSignedIn: timestamp("lastSignedIn").defaultNow().notNull(),
 });
 
+export const projects = mysqlTable("projects", {
+  id: varchar("id", { length: 32 }).primaryKey(),
+  ownerId: int("ownerId").notNull().references(() => users.id),
+  name: varchar("name", { length: 180 }).notNull(),
+  clientLabel: varchar("clientLabel", { length: 180 }),
+  context: text("context"),
+  continuationNote: text("continuationNote"),
+  status: mysqlEnum("status", ["active", "archived"]).default("active").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, table => ({
+  ownerStatusIdx: index("projects_owner_status_idx").on(table.ownerId, table.status),
+}));
+
 export const conversations = mysqlTable("conversations", {
   id: varchar("id", { length: 32 }).primaryKey(),
   ownerId: int("ownerId").notNull().references(() => users.id),
+  projectId: varchar("projectId", { length: 32 }).references(() => projects.id),
   title: varchar("title", { length: 180 }).notNull(),
   mode: mysqlEnum("mode", ["socratic", "clarifier", "challenger", "counterexample"]).default("socratic").notNull(),
   status: mysqlEnum("status", ["active", "archived"]).default("active").notNull(),
@@ -24,6 +39,7 @@ export const conversations = mysqlTable("conversations", {
   lastMessageAt: timestamp("lastMessageAt").defaultNow().notNull(),
 }, table => ({
   ownerStatusIdx: index("conversations_owner_status_idx").on(table.ownerId, table.status),
+  ownerProjectIdx: index("conversations_owner_project_idx").on(table.ownerId, table.projectId, table.lastMessageAt),
 }));
 
 export const messages = mysqlTable("messages", {
@@ -43,6 +59,7 @@ export const messages = mysqlTable("messages", {
 export const memories = mysqlTable("memories", {
   id: varchar("id", { length: 32 }).primaryKey(),
   ownerId: int("ownerId").notNull().references(() => users.id),
+  projectId: varchar("projectId", { length: 32 }).references(() => projects.id),
   kind: mysqlEnum("kind", ["fact", "preference", "decision", "context"]).default("fact").notNull(),
   content: text("content").notNull(),
   sourceConversationId: varchar("sourceConversationId", { length: 32 }),
@@ -51,11 +68,13 @@ export const memories = mysqlTable("memories", {
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 }, table => ({
   ownerKindIdx: index("memories_owner_kind_idx").on(table.ownerId, table.kind),
+  ownerProjectIdx: index("memories_owner_project_idx").on(table.ownerId, table.projectId, table.importance),
 }));
 
 export const missions = mysqlTable("missions", {
   id: varchar("id", { length: 32 }).primaryKey(),
   ownerId: int("ownerId").notNull().references(() => users.id),
+  projectId: varchar("projectId", { length: 32 }).references(() => projects.id),
   conversationId: varchar("conversationId", { length: 32 }),
   title: varchar("title", { length: 180 }).notNull(),
   objective: text("objective").notNull(),
@@ -65,6 +84,7 @@ export const missions = mysqlTable("missions", {
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 }, table => ({
   ownerStatusIdx: index("missions_owner_status_idx").on(table.ownerId, table.status),
+  ownerProjectIdx: index("missions_owner_project_idx").on(table.ownerId, table.projectId, table.updatedAt),
 }));
 
 export const webhookIntegrations = mysqlTable("webhook_integrations", {
@@ -104,6 +124,7 @@ export const webhookRuns = mysqlTable("webhook_runs", {
 
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
+export type Project = typeof projects.$inferSelect;
 export type Conversation = typeof conversations.$inferSelect;
 export type Message = typeof messages.$inferSelect;
 export type Memory = typeof memories.$inferSelect;

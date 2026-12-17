@@ -7,6 +7,9 @@
 - L’agent doit distinguer faits, hypothèses, inconnues, incertitudes, conclusions et limites.
 - L’agent doit choisir les méthodes pertinentes et ne pas appliquer mécaniquement tous les outils.
 - Les conversations, mémoires et missions doivent être séparées et persistées.
+- Les projets/clients doivent compartimenter le contexte, les mémoires, les missions et les conversations ; une nouvelle réponse ne reçoit que le périmètre explicitement sélectionné.
+- L’administrateur peut créer, consulter, modifier et supprimer les mémoires, corriger le contexte d’un projet, enregistrer un point de reprise, suivre les statuts des missions et rechercher des conversations historiques au sein d’un seul projet.
+- L’Agent ne prétend se souvenir que des mémoires/contextes/messages réellement persistés et injectés dans son appel courant ; une information non sauvegardée ne doit pas être présentée comme une mémoire.
 - Les données privées et les clés API ne doivent pas être exposées au navigateur.
 - Une intégration réelle, un paiement ou une automatisation ne peuvent être déclarés fonctionnels sans connexion et test réels.
 - Chaque étape doit être testée avant commit et sauvegarde distante.
@@ -24,6 +27,8 @@
 - Appel LLM serveur réel via le gateway du projet.
 - Persistance des messages.
 - Mémoires explicites créées par l’administrateur.
+- Espaces projets/clients persistés avec contexte et point de reprise ; mémoires globales ou liées à un projet, CRUD admin, statuts de missions et recherche de messages historiques cloisonnée par projet.
+- Les mémoires restent explicitement validées par l’administrateur : pas d’extraction ou de sauvegarde automatique silencieuse dans cette version.
 - Création et suivi de missions de base.
 - Interface de travail responsive avec état de l’agent.
 - CRUD admin des webhooks sortants, chiffrement des endpoints/tokens, activation/pause, tests réels explicites et journalisation des résultats sans secrets.
@@ -34,7 +39,7 @@
 - Réception de webhooks entrants.
 - Envoi réel d’e-mails/messages aux clients.
 - Appels automatiques de webhooks par l’Agent, exécution d’actions irréversibles et workers de livraison/retry.
-- Recherche vectorielle et mémoire automatique non validée.
+- Recherche vectorielle, résumé automatique de conversation et extraction automatique de souvenirs non validés.
 - Multi-utilisateurs et espace client.
 - Automatisations planifiées en production.
 

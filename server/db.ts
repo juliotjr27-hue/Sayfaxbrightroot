@@ -1,7 +1,7 @@
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, isNull, like, ne, or } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import mysql from "mysql2/promise";
-import { InsertUser, users, conversations, messages, memories, missions } from "../drizzle/schema";
+import { InsertUser, users, conversations, messages, memories, missions, projects } from "../drizzle/schema";
 
 const IDLE_TIMEOUT_MS = 240_000;
 const CONNECTION_LOST_CODES = new Set(["PROTOCOL_CONNECTION_LOST", "ECONNRESET", "EPIPE"]);
@@ -101,6 +101,15 @@ export async function listConversations(ownerId: number) {
   const db = await getDb(); if (!db) throw new Error("Database is not available");
   return db.select().from(conversations).where(eq(conversations.ownerId, ownerId)).orderBy(desc(conversations.lastMessageAt));
 }
+export async function listProjects(ownerId: number) {
+  const db = await getDb(); if (!db) throw new Error("Database is not available");
+  return db.select().from(projects).where(eq(projects.ownerId, ownerId)).orderBy(desc(projects.updatedAt));
+}
+export async function getProject(ownerId: number, id: string) {
+  const db = await getDb(); if (!db) throw new Error("Database is not available");
+  const result = await db.select().from(projects).where(and(eq(projects.ownerId, ownerId), eq(projects.id, id))).limit(1);
+  return result[0];
+}
 export async function getConversation(ownerId: number, id: string) {
   const db = await getDb(); if (!db) throw new Error("Database is not available");
   const result = await db.select().from(conversations).where(and(eq(conversations.ownerId, ownerId), eq(conversations.id, id))).limit(1);
@@ -110,11 +119,27 @@ export async function listMessages(ownerId: number, conversationId: string) {
   const db = await getDb(); if (!db) throw new Error("Database is not available");
   return db.select().from(messages).where(and(eq(messages.ownerId, ownerId), eq(messages.conversationId, conversationId))).orderBy(messages.createdAt);
 }
-export async function listMemories(ownerId: number) {
+export async function listMemories(ownerId: number, projectId?: string | null) {
   const db = await getDb(); if (!db) throw new Error("Database is not available");
-  return db.select().from(memories).where(eq(memories.ownerId, ownerId)).orderBy(desc(memories.importance), desc(memories.updatedAt));
+  const scope = projectId === undefined ? eq(memories.ownerId, ownerId)
+    : projectId === null ? and(eq(memories.ownerId, ownerId), isNull(memories.projectId))
+      : and(eq(memories.ownerId, ownerId), or(isNull(memories.projectId), eq(memories.projectId, projectId))!);
+  return db.select().from(memories).where(scope).orderBy(desc(memories.importance), desc(memories.updatedAt));
 }
-export async function listMissions(ownerId: number) {
+export async function searchRelatedConversationMessages(ownerId: number, projectId: string, terms: string[], limit = 12, excludeConversationId?: string) {
   const db = await getDb(); if (!db) throw new Error("Database is not available");
-  return db.select().from(missions).where(eq(missions.ownerId, ownerId)).orderBy(desc(missions.updatedAt));
+  if (terms.length === 0) return [];
+  const termFilters = terms.slice(0, 5).map(term => like(messages.content, `%${term.replace(/[\\%_]/g, "\\$&")}%`));
+  return db.select({ conversationId: conversations.id, title: conversations.title, role: messages.role, content: messages.content, createdAt: messages.createdAt })
+    .from(messages)
+    .innerJoin(conversations, and(eq(messages.conversationId, conversations.id), eq(messages.ownerId, conversations.ownerId)))
+    .where(and(eq(conversations.ownerId, ownerId), eq(conversations.projectId, projectId), excludeConversationId ? ne(conversations.id, excludeConversationId) : undefined, or(...termFilters)!))
+    .orderBy(desc(messages.createdAt)).limit(Math.min(Math.max(limit, 1), 20));
+}
+export async function listMissions(ownerId: number, projectId?: string | null) {
+  const db = await getDb(); if (!db) throw new Error("Database is not available");
+  const scope = projectId === undefined ? eq(missions.ownerId, ownerId)
+    : projectId === null ? and(eq(missions.ownerId, ownerId), isNull(missions.projectId))
+      : and(eq(missions.ownerId, ownerId), eq(missions.projectId, projectId));
+  return db.select().from(missions).where(scope).orderBy(desc(missions.updatedAt));
 }

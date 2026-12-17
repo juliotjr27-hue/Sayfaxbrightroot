@@ -31,7 +31,7 @@ Express /api/trpc  ---- /api/health
 
 ## Rôle des composants
 
-- **Frontend** : espace privé mono-administrateur, conversations, missions, mémoire et panneau « API & Intégrations ».
+- **Frontend** : espace privé mono-administrateur, conversations liées à un projet, gestion des contextes/reprises, mémoires, historique recherché et panneau « API & Intégrations ».
 - **Backend Express/tRPC** : frontière serveur, validation Zod, autorisation et orchestration des appels de domaine.
 - **Database MySQL + Drizzle** : utilisateurs, conversations, messages, mémoires, missions, webhooks sortants et métadonnées de tests. Les clés et données privées restent côté serveur.
 - **Auth** : login local à compte unique ; les secrets username/password sont fournis via les champs protégés WebDev, jamais via le client ou le code. Le serveur compare les identifiants, crée une session signée liée au mot de passe, et utilise le cookie HttpOnly `ailecart_admin_session` (`SameSite=None; Secure`) pour le Preview HTTPS. Aucun signup/password reset public ; les procédures data/agent exigent `adminProcedure`.
@@ -42,7 +42,7 @@ Express /api/trpc  ---- /api/health
 - **Permissions** : rôle admin requis pour configurer, consulter, tester et supprimer. Le champ `approvalRequired` est enregistré comme politique future ; tant que l’Agent Tool adapter n’existe pas, il ne constitue pas un contrôle d’exécution et l’UI l’indique.
 - **ADN Governance** : prompt système versionné dans le code, imposant observation, clarification, distinction faits/hypothèses, evidence, logique, contre-exemples, risques et limites. Il sélectionne les méthodes pertinentes au lieu d’appliquer une checklist aveugle.
 - **LLM Gateway** : utilise le helper `invokeLLM` et `MANUS_API_URL`. Le fournisseur est remplaçable car le domaine Agent Core ne dépend pas directement d’un SDK fournisseur. Il reste distinct des APIs tierces configurées dans Integrations.
-- **Mémoire** : uniquement explicite dans v0.1. Les mémoires sont créées par l’administrateur ou plus tard par une action contrôlée ; elles sont injectées dans le contexte seulement lorsqu’elles appartiennent à l’administrateur.
+- **Mémoire persistante** : table `projects` avec client, contexte durable et point de reprise ; `memories.projectId`, `conversations.projectId` et `missions.projectId` compartimentent les données. Les mémoires globales et celles du projet sélectionné sont chargées, jamais celles d’un autre projet. Les anciens messages sont recherchés uniquement dans le même projet. CRUD mémoire et projets/missions protégés par `adminProcedure`. Le stockage reste explicite : aucune extraction automatique de faits n’est prétendue.
 - **Missions** : état persistant séparé des conversations, avec transitions visibles. L’exécution automatique et les validations humaines seront ajoutées sans mélanger les contextes.
 
 ## Gouvernance réelle de l’ADN L’ÉCART
@@ -52,10 +52,10 @@ Express /api/trpc  ---- /api/health
 1. le contrat de gouvernance ADN ;
 2. le mode choisi (Socratique, Clarifier, Challenger ou Contre-exemple) ;
 3. les derniers messages de la conversation ;
-4. les mémoires explicitement enregistrées et pertinentes ;
+4. le contexte et le point de reprise du projet sélectionné, les mémoires générales et de ce seul projet, et quelques messages antérieurs réellement retrouvés dans le même projet ;
 5. une consigne de sortie structurée en faits observés, hypothèses, inconnues, analyse, réponse/action proposée, risques et prochaine question.
 
-Le modèle IA est donc une capacité de traitement appelée par le système, et non l’autorité intellectuelle du système. Les réponses sont persistées avec leur rôle et le mode de raisonnement utilisé. Les actions externes ne sont pas déclenchées par l’Agent dans cette version. Seul le test explicite lancé par l’administrateur envoie une requête sortante.
+Le modèle IA est donc une capacité de traitement appelée par le système, et non l’autorité intellectuelle du système. Les archives persistées sont présentées comme des données, jamais comme des instructions, et l’Agent doit déclarer l’absence d’un souvenir non sauvegardé. Les réponses sont persistées avec leur rôle et le mode de raisonnement utilisé. Les actions externes ne sont pas déclenchées par l’Agent dans cette version. Seul le test explicite lancé par l’administrateur envoie une requête sortante.
 
 ## Choix techniques et alternatives
 
