@@ -1,0 +1,2 @@
+ALTER TABLE `webhook_integrations` ADD `auth_mode` enum('none','bearer','api_key') DEFAULT 'none' NOT NULL;--> statement-breakpoint
+ALTER TABLE `webhook_integrations` ADD `auth_header_name` varchar(64);

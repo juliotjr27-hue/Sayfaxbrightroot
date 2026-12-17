@@ -1,4 +1,4 @@
-import { int, index, mysqlEnum, mysqlTable, text, timestamp, varchar } from "drizzle-orm/mysql-core";
+import { boolean, int, index, mysqlEnum, mysqlTable, text, timestamp, varchar } from "drizzle-orm/mysql-core";
 
 export const users = mysqlTable("users", {
   id: int("id").autoincrement().primaryKey(),
@@ -67,9 +67,46 @@ export const missions = mysqlTable("missions", {
   ownerStatusIdx: index("missions_owner_status_idx").on(table.ownerId, table.status),
 }));
 
+export const webhookIntegrations = mysqlTable("webhook_integrations", {
+  id: varchar("id", { length: 32 }).primaryKey(),
+  ownerId: int("owner_id").notNull().references(() => users.id),
+  name: varchar("name", { length: 120 }).notNull(),
+  description: text("description"),
+  endpointCiphertext: text("endpoint_ciphertext").notNull(),
+  bearerTokenCiphertext: text("bearer_token_ciphertext"),
+  authMode: mysqlEnum("auth_mode", ["none", "bearer", "api_key"]).default("none").notNull(),
+  authHeaderName: varchar("auth_header_name", { length: 64 }),
+  enabled: boolean("enabled").default(true).notNull(),
+  approvalRequired: boolean("approval_required").default(true).notNull(),
+  lastTestAt: timestamp("last_test_at"),
+  lastTestHttpStatus: int("last_test_http_status"),
+  lastTestErrorCode: varchar("last_test_error_code", { length: 64 }),
+  lastTestDurationMs: int("last_test_duration_ms"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().onUpdateNow().notNull(),
+}, table => ({
+  ownerCreatedIdx: index("webhook_integrations_owner_created_idx").on(table.ownerId, table.createdAt),
+}));
+
+export const webhookRuns = mysqlTable("webhook_runs", {
+  id: varchar("id", { length: 32 }).primaryKey(),
+  integrationId: varchar("integration_id", { length: 32 }).notNull().references(() => webhookIntegrations.id, { onDelete: "cascade" }),
+  ownerId: int("owner_id").notNull().references(() => users.id),
+  outcome: mysqlEnum("outcome", ["success", "failure"]).notNull(),
+  httpStatus: int("http_status"),
+  errorCode: varchar("error_code", { length: 64 }),
+  durationMs: int("duration_ms").notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, table => ({
+  integrationCreatedIdx: index("webhook_runs_integration_created_idx").on(table.integrationId, table.createdAt),
+  ownerCreatedIdx: index("webhook_runs_owner_created_idx").on(table.ownerId, table.createdAt),
+}));
+
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
 export type Conversation = typeof conversations.$inferSelect;
 export type Message = typeof messages.$inferSelect;
 export type Memory = typeof memories.$inferSelect;
 export type Mission = typeof missions.$inferSelect;
+export type WebhookIntegration = typeof webhookIntegrations.$inferSelect;
+export type WebhookRun = typeof webhookRuns.$inferSelect;

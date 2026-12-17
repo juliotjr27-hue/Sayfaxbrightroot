@@ -1,4 +1,4 @@
-# AI L’ÉCART — Exigences v0.1
+# AI L’ÉCART — Exigences v0.2
 
 ## Exigences conservées
 
@@ -10,6 +10,10 @@
 - Les données privées et les clés API ne doivent pas être exposées au navigateur.
 - Une intégration réelle, un paiement ou une automatisation ne peuvent être déclarés fonctionnels sans connexion et test réels.
 - Chaque étape doit être testée avant commit et sauvegarde distante.
+- L’espace admin « API & Intégrations » gère des webhooks sortants réels, sans prétendre qu’un fournisseur est connecté avant un test réel réussi.
+- Les URL et jetons des webhooks sont chiffrés côté serveur ; leurs valeurs brutes ne sont jamais renvoyées au navigateur ni inscrites dans les logs.
+- Un test de connexion est une vraie requête POST susceptible de déclencher une automatisation ; il ne part qu’après action explicite de l’administrateur, jamais à l’enregistrement.
+- Les webhooks configurés ne sont pas encore appelés automatiquement par l’Agent ; cette capacité demandera un registre d’actions, une gouvernance ADN et une validation humaine avant exécution.
 
 ## Livré dans v0.1
 
@@ -22,12 +26,14 @@
 - Mémoires explicites créées par l’administrateur.
 - Création et suivi de missions de base.
 - Interface de travail responsive avec état de l’agent.
+- CRUD admin des webhooks sortants, chiffrement des endpoints/tokens, activation/pause, tests réels explicites et journalisation des résultats sans secrets.
 
-## Hors périmètre explicite de v0.1
+## Hors périmètre explicite de v0.2
 
-- Paiement ou webhook fournisseur.
+- OAuth des plateformes tierces et APIs fournisseurs préconfigurées (Google, Meta, CRM, paiements, etc.).
+- Réception de webhooks entrants.
 - Envoi réel d’e-mails/messages aux clients.
-- Exécution d’outils externes ou d’actions irréversibles.
+- Appels automatiques de webhooks par l’Agent, exécution d’actions irréversibles et workers de livraison/retry.
 - Recherche vectorielle et mémoire automatique non validée.
 - Multi-utilisateurs et espace client.
 - Automatisations planifiées en production.
@@ -41,3 +47,6 @@
 - Login valide/erroné, session, logout et limite de tentatives sont vérifiés ; un cookie Manus OAuth seul ne donne pas accès.
 - Une conversation et ses messages sont isolés par administrateur.
 - Un appel LLM sans configuration réelle échoue explicitement ; aucune réponse fictive n’est produite.
+- Les opérations integrations nécessitent un rôle admin et restent isolées par ownerId.
+- Les migrations et tests avec écritures DB passent dans un environnement isolé ; aucun test n’écrit sur la base partagée.
+- L’état CONNECTÉ ne peut être déduit de la seule présence d’une URL : il reflète uniquement un dernier test réel réussi.

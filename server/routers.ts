@@ -9,6 +9,7 @@ import { createAdminSession, createCsrfToken, CUSTOM_AUTH_COOKIE_NAME, CUSTOM_CS
 import { ENV } from "./_core/env";
 import { systemRouter } from "./_core/systemRouter";
 import { adminProcedure, publicProcedure, router } from "./_core/trpc";
+import { integrationsRouter } from "./integrations";
 import { TRPCError } from "@trpc/server";
 
 const modeSchema = z.enum(AGENT_MODES);
@@ -23,6 +24,7 @@ function ensureOwner(actualOwnerId: number, requestedOwnerId: number) {
 
 export const appRouter = router({
   system: systemRouter,
+  integrations: integrationsRouter,
   auth: router({
     me: publicProcedure.query(({ ctx }) => ctx.user ? ({ id: ctx.user.id, name: ctx.user.name, email: ctx.user.email, role: ctx.user.role }) : null),
     login: publicProcedure.input(z.object({ username: z.string().trim().min(1).max(128), password: z.string().min(1).max(1024) })).mutation(async ({ ctx, input }) => {

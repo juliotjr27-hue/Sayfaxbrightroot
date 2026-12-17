@@ -7,6 +7,7 @@ export const ENV = {
   // Custom single-admin credentials are protected WebDev environment values.
   get adminUsername() { return process.env.AILECART_ADMIN_USERNAME ?? ""; },
   get adminPassword() { return process.env.AILECART_ADMIN_PASSWORD ?? ""; },
+  get webhookEncryptionKey() { return process.env.AILECART_WEBHOOK_ENCRYPTION_KEY ?? ""; },
   get isProduction() { return process.env.NODE_ENV === "production"; },
   get forgeApiUrl() { return process.env.MANUS_API_URL ?? ""; },
   get forgeApiKey() { return process.env.MANUS_API_KEY ?? ""; },
