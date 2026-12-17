@@ -3,15 +3,14 @@ import { nanoid } from "nanoid";
 import { and, desc, eq } from "drizzle-orm";
 import { conversations, memories, messages, missions } from "../drizzle/schema";
 import { getDb, getConversation, listConversations, listMemories, listMessages, listMissions } from "./db";
-import { runAgent, AGENT_MODES, type AgentMode } from "./agent/core";
+import { runAgent } from "./agent/core";
 import { COOKIE_NAME } from "@shared/const";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
 import { adminProcedure, publicProcedure, router } from "./_core/trpc";
 import { TRPCError } from "@trpc/server";
 
-const modeSchema = z.enum(AGENT_MODES);
-const conversationInput = z.object({ conversationId: z.string().min(1).optional(), mode: modeSchema.default("socratic"), content: z.string().trim().min(1).max(12000) });
+const conversationInput = z.object({ conversationId: z.string().min(1).optional(), content: z.string().trim().min(1).max(12000) });
 function requireDb(db: Awaited<ReturnType<typeof getDb>>) {
   if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "La base de données n’est pas disponible" });
   return db;
@@ -44,11 +43,11 @@ export const appRouter = router({
       const messagesList = await listMessages(ctx.user.id, input.id);
       return { conversation, messages: messagesList };
     }),
-    createConversation: adminProcedure.input(z.object({ title: z.string().trim().min(1).max(180).default("Nouvelle mission"), mode: modeSchema.default("socratic") })).mutation(async ({ ctx, input }) => {
+    createConversation: adminProcedure.input(z.object({ title: z.string().trim().min(1).max(180).default("Nouvelle mission") })).mutation(async ({ ctx, input }) => {
       const db = requireDb(await getDb());
       const id = nanoid(16);
       const now = new Date();
-      await db.insert(conversations).values({ id, ownerId: ctx.user.id, title: input.title, mode: input.mode, createdAt: now, updatedAt: now, lastMessageAt: now });
+      await db.insert(conversations).values({ id, ownerId: ctx.user.id, title: input.title, mode: "socratic", createdAt: now, updatedAt: now, lastMessageAt: now });
       return (await getConversation(ctx.user.id, id))!;
     }),
     archiveConversation: adminProcedure.input(z.object({ id: z.string().min(1) })).mutation(async ({ ctx, input }) => {
@@ -66,23 +65,22 @@ export const appRouter = router({
       if (!conversation) {
         const id = nanoid(16);
         const title = input.content.slice(0, 80);
-        await db.insert(conversations).values({ id, ownerId: ctx.user.id, title, mode: input.mode, createdAt: now, updatedAt: now, lastMessageAt: now });
+        await db.insert(conversations).values({ id, ownerId: ctx.user.id, title, mode: "socratic", createdAt: now, updatedAt: now, lastMessageAt: now });
         conversation = (await getConversation(ctx.user.id, id))!;
       }
       ensureOwner(conversation.ownerId, ctx.user.id);
       const previous = await listMessages(ctx.user.id, conversation.id);
       const userMessageId = nanoid(16);
-      await db.insert(messages).values({ id: userMessageId, conversationId: conversation.id, ownerId: ctx.user.id, role: "user", content: input.content, mode: input.mode, createdAt: now });
+      await db.insert(messages).values({ id: userMessageId, conversationId: conversation.id, ownerId: ctx.user.id, role: "user", content: input.content, createdAt: now });
       try {
         const memoriesList = await listMemories(ctx.user.id);
         const result = await runAgent({
-          mode: input.mode as AgentMode,
           memories: memoriesList.slice(0, 20).map(memory => ({ kind: memory.kind, content: memory.content, importance: memory.importance })),
           messages: previous.slice(-16).map(message => ({ role: message.role === "assistant" ? "assistant" : "user", content: message.content })),
         }, input.content);
         const assistantMessageId = nanoid(16);
-        await db.insert(messages).values({ id: assistantMessageId, conversationId: conversation.id, ownerId: ctx.user.id, role: "assistant", content: result.content, mode: input.mode, metadata: JSON.stringify({ model: result.model }), createdAt: new Date() });
-        await db.update(conversations).set({ mode: input.mode, updatedAt: new Date(), lastMessageAt: new Date() }).where(eq(conversations.id, conversation.id));
+        await db.insert(messages).values({ id: assistantMessageId, conversationId: conversation.id, ownerId: ctx.user.id, role: "assistant", content: result.content, metadata: JSON.stringify({ model: result.model }), createdAt: new Date() });
+        await db.update(conversations).set({ updatedAt: new Date(), lastMessageAt: new Date() }).where(eq(conversations.id, conversation.id));
         return { conversationId: conversation.id, content: result.content, model: result.model };
       } catch (error) {
         console.error("[Agent] LLM execution failed", error instanceof Error ? error.message : "unknown");

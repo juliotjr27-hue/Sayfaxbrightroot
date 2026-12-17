@@ -1,22 +1,34 @@
 import { describe, expect, it } from "vitest";
-import { AGENT_MODES, ECART_GOVERNANCE } from "./core";
+import { ECART_GOVERNANCE, ECART_OFFICIAL_TOOLS } from "./core";
 
 describe("ADN L’ÉCART governance", () => {
-  it("contains the non-invention and evidence rules", () => {
-    expect(ECART_GOVERNANCE).toContain("Ne fabrique jamais une information absente");
-    expect(ECART_GOVERNANCE).toContain("Distingue explicitement les faits");
-    expect(ECART_GOVERNANCE).toContain("contre-exemples");
+  it("contains the identity, foundations and central logic", () => {
+    expect(ECART_GOVERNANCE).toContain("système de raisonnement, de compréhension, d’investigation, de décision et d’action");
+    expect(ECART_GOVERNANCE).toContain("Construire le regard-pensée");
+    expect(ECART_GOVERNANCE).toContain("Comprendre les systèmes");
+    expect(ECART_GOVERNANCE).toContain("Transmettre");
+    expect(ECART_GOVERNANCE).toContain("la réalité détermine le problème");
+    expect(ECART_GOVERNANCE).toContain("le besoin détermine les outils L’ÉCART");
   });
 
-  it("keeps internal reasoning distinct from natural external communication", () => {
-    expect(ECART_GOVERNANCE).toContain("raisonnement interne");
-    expect(ECART_GOVERNANCE).toContain("Communique naturellement");
-    expect(ECART_GOVERNANCE).toContain("Ne révèle pas systématiquement");
-    expect(ECART_GOVERNANCE).toContain("uniquement lorsque cela est réellement pertinent");
-    expect(ECART_GOVERNANCE).not.toContain("Structure les réponses utiles avec : Observation");
+  it("contains the full official tool set without forcing all tools", () => {
+    expect(ECART_OFFICIAL_TOOLS).toContain("Observation");
+    expect(ECART_OFFICIAL_TOOLS).toContain("Causal Reasoning");
+    expect(ECART_OFFICIAL_TOOLS).toContain("Construction de méthode pédagogique");
+    expect(ECART_GOVERNANCE).toContain("Ne force jamais tous les outils");
+    expect(ECART_GOVERNANCE).toContain("n’invente pas de nouveaux noms");
   });
 
-  it("exposes only the four approved first interaction modes", () => {
-    expect(AGENT_MODES).toEqual(["socratic", "clarifier", "challenger", "counterexample"]);
+  it("contains the complete operating process and intervention domains", () => {
+    expect(ECART_GOVERNANCE).toContain("Comprendre la situation");
+    expect(ECART_GOVERNANCE).toContain("Tester et vérifier");
+    expect(ECART_GOVERNANCE).toContain("Suivre et réviser");
+    expect(ECART_GOVERNANCE).toContain("RÉSOUDRE, DÉCIDER et CONSTRUIRE");
+  });
+
+  it("protects truthfulness and adapts to the user language", () => {
+    expect(ECART_GOVERNANCE).toContain("ne fabrique ni information ni résultat");
+    expect(ECART_GOVERNANCE).toContain("réponds dans la langue principale utilisée par la personne");
+    expect(ECART_GOVERNANCE).toContain("Ne force ni le français ni le malgache");
   });
 });

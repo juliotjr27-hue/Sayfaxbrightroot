@@ -16,7 +16,10 @@
 - Authentification Manus OAuth fournie par le projet.
 - Autorisation applicative administrateur côté serveur.
 - Création et archivage logique de conversations.
-- Modes Socratique, Clarifier, Challenger et Contre-exemple.
+- Gouvernance centrale ADN L’ÉCART : regard-pensée, compréhension des systèmes et transmission.
+- Sélection contextuelle des outils officiels L’ÉCART, sans appliquer une checklist fixe.
+- Processus : comprendre, identifier le vrai problème, séparer connu/inconnu, déterminer le besoin, sélectionner les outils, raisonner, intervenir, tester, livrer, suivre et réviser.
+- Domaines d’intervention : Résoudre, Décider et Construire.
 - Appel LLM serveur réel via le gateway du projet.
 - Persistance des messages.
 - Mémoires explicites créées par l’administrateur.
@@ -28,6 +31,7 @@
 - Paiement ou webhook fournisseur.
 - Envoi réel d’e-mails/messages aux clients.
 - Exécution d’outils externes ou d’actions irréversibles.
+- Modules spécifiques (Marketing, Finance, Psychology, Sales ou autres).
 - Recherche vectorielle et mémoire automatique non validée.
 - Multi-utilisateurs et espace client.
 - Automatisations planifiées en production.

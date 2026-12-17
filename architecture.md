@@ -38,7 +38,7 @@ Express /api/trpc  ---- /api/health
 - **Database MySQL + Drizzle** : utilisateurs, conversations, messages, mémoires et missions. Les clés et données privées restent côté serveur.
 - **Auth** : Manus OAuth fourni par le starter, cookie `webdev_app_session`, validation serveur existante. Le rôle applicatif `admin` limite l’accès aux procédures Agent.
 - **Agent Core** : transforme une demande en contexte gouverné, appelle le LLM réel et persiste le résultat. Il ne donne jamais à l’UI un accès aux clés.
-- **ADN Governance** : prompt système versionné dans le code, imposant observation, clarification, distinction faits/hypothèses, evidence, logique, contre-exemples, risques et limites. Il sélectionne les méthodes pertinentes au lieu d’appliquer une checklist aveugle.
+- **ADN Governance** : couche centrale versionnée dans le code. Elle porte les trois fondements (regard-pensée, systèmes, transmission), les outils officiels et la logique « réalité → problème → besoin → outil ». Elle sélectionne les outils pertinents au lieu d’appliquer une checklist fixe.
 - **LLM Gateway** : utilise le helper `invokeLLM` et `MANUS_API_URL`. Le fournisseur est remplaçable car le domaine Agent Core ne dépend pas directement d’un SDK fournisseur.
 - **Mémoire** : uniquement explicite dans v0.1. Les mémoires sont créées par l’administrateur ou plus tard par une action contrôlée ; elles sont injectées dans le contexte seulement lorsqu’elles appartiennent à l’administrateur.
 - **Missions** : état persistant séparé des conversations, avec transitions visibles. L’exécution automatique et les validations humaines seront ajoutées sans mélanger les contextes.
@@ -48,12 +48,11 @@ Express /api/trpc  ---- /api/health
 À chaque réponse, le backend fournit à l’Agent Core :
 
 1. le contrat de gouvernance ADN ;
-2. le mode choisi (Socratique, Clarifier, Challenger ou Contre-exemple) ;
-3. les derniers messages de la conversation ;
-4. les mémoires explicitement enregistrées et pertinentes ;
-5. une consigne de sortie structurée en faits observés, hypothèses, inconnues, analyse, réponse/action proposée, risques et prochaine question.
+2. les derniers messages de la conversation ;
+3. les mémoires explicitement enregistrées et pertinentes ;
+4. une consigne de sélection contextuelle des outils officiels et d’intervention dans les domaines Résoudre, Décider ou Construire.
 
-Le modèle IA est donc une capacité de traitement appelée par le système, et non l’autorité intellectuelle du système. Les réponses sont persistées avec leur rôle et le mode de raisonnement utilisé. Les actions externes ne sont pas encore déclenchées par cette version.
+Le modèle IA est donc une capacité de traitement appelée par le système, et non l’autorité intellectuelle du système. Les réponses sont persistées avec leur rôle. Les actions externes ne sont pas encore déclenchées par cette version.
 
 ## Choix techniques et alternatives
 
