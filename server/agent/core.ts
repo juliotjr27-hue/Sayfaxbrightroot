@@ -1,5 +1,6 @@
 import { invokeLLM, type Message as LlmMessage } from "../_core/llm";
 import { buildEcartCollaborationPlan, renderEcartModuleGuidance } from "./modules";
+import { buildModuleContext, prepareModuleRequests, renderModuleRequest, selectModelProfile } from "./orchestration";
 import { ECART_SCOPE_GUIDANCE } from "./scope";
 
 export const ECART_OFFICIAL_TOOLS = [
@@ -80,6 +81,11 @@ export type AgentContext = {
 
 export async function runAgent(context: AgentContext, input: string) {
   const collaborationPlan = buildEcartCollaborationPlan(input);
+  const moduleContext = buildModuleContext(input, {
+    availableInformation: [input, ...context.messages.slice(-6).map(message => `${message.role}: ${message.content}`)],
+  });
+  const moduleRequests = prepareModuleRequests(collaborationPlan.selected, moduleContext);
+  const modelProfile = selectModelProfile();
   const memoryBlock = context.memories.length === 0
     ? "Aucune mémoire explicite pertinente n’est enregistrée."
     : context.memories.map(memory => `- [${memory.kind}; importance ${memory.importance}] ${memory.content}`).join("\n");
@@ -87,6 +93,7 @@ export async function runAgent(context: AgentContext, input: string) {
     { role: "system", content: ECART_GOVERNANCE },
     { role: "system", content: ECART_SCOPE_GUIDANCE },
     { role: "system", content: renderEcartModuleGuidance(collaborationPlan) },
+    { role: "system", content: `MOBILISATION DES MODULES : utilise actuellement une architecture ${modelProfile.strategy} avec ${modelProfile.provider}. Le modèle partagé reçoit des instructions et contextes spécialisés ; ne multiplie pas les appels sans justification.\n${moduleRequests.map(renderModuleRequest).join("\n\n") || "Aucune mission spécialisée n’est préparée pour cette demande."}` },
     { role: "system", content: `Contexte de mémoire explicite autorisé :\n${memoryBlock}` },
     ...context.messages.map(message => ({ role: message.role, content: message.content } as LlmMessage)),
     { role: "user", content: input },

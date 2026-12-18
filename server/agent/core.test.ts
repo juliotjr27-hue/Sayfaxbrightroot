@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ECART_GOVERNANCE, ECART_OFFICIAL_TOOLS } from "./core";
 import { buildEcartCollaborationPlan, ECART_SPECIALIZED_MODULES, renderEcartModuleGuidance, selectEcartModules } from "./modules";
+import { buildModuleContext, buildSynthesisPrompt, prepareModuleRequests, renderModuleRequest, selectModelProfile, validateModuleContribution } from "./orchestration";
 import { ECART_BUSINESS_DOMAINS, ECART_INTERVENTION_MODES, ECART_OPEN_DOMAINS, ECART_SCOPE_GUIDANCE } from "./scope";
 
 describe("ADN L’ÉCART governance", () => {
@@ -83,5 +84,73 @@ describe("ADN L’ÉCART governance", () => {
     const plan = buildEcartCollaborationPlan("Aide-moi à comprendre ce qui se passe dans ma situation");
     expect(plan.selected).toHaveLength(0);
     expect(renderEcartModuleGuidance(plan)).toContain("ne force aucune expertise");
+  });
+
+  it("transmits the complete situation context to selected modules", () => {
+    const plan = buildEcartCollaborationPlan("Mes ventes baissent et je veux analyser les données");
+    const context = buildModuleContext("Mes ventes baissent", {
+      identifiedProblem: "Baisse des ventes à comprendre",
+      verifiedFacts: ["Les ventes ont baissé sur la période observée"],
+      hypotheses: ["Le parcours de conversion comporte un frein"],
+      objectives: ["Identifier les causes vérifiables"],
+      questions: ["Où la conversion diminue-t-elle ?"],
+      expectedResult: "Une contribution exploitable par la synthèse",
+    });
+    const requests = prepareModuleRequests(plan.selected, context, [{
+      id: "source-1",
+      title: "Rapport interne",
+      type: "document",
+      reference: "internal://report-1",
+      reliability: "verified",
+    }], [{
+      id: "tool-1",
+      name: "CRM",
+      kind: "crm",
+      connected: false,
+      capabilities: ["lecture des données commerciales"],
+      limitations: ["aucune connexion active"],
+    }]);
+
+    expect(requests.length).toBeGreaterThan(0);
+    expect(requests[0].context.verifiedFacts).toContain("Les ventes ont baissé sur la période observée");
+    expect(renderModuleRequest(requests[0])).toContain("CRM (non connecté)");
+    expect(requests[0].model.strategy).toBe("shared_model");
+  });
+
+  it("starts economically with one shared model and allows future specialization", () => {
+    const profile = selectModelProfile();
+    expect(profile.strategy).toBe("shared_model");
+    expect(profile.provider).toBe("project-llm-gateway");
+    expect(profile.reason).toContain("coûts");
+  });
+
+  it("rejects unsupported module contributions and prepares a governed synthesis", () => {
+    const invalid = validateModuleContribution({
+      moduleId: "marketing",
+      analysis: "",
+      conclusions: [],
+      recommendations: [],
+      supportingElements: [],
+      uncertainties: [],
+      limits: [],
+      missingInformation: [],
+      verified: true,
+    });
+    expect(invalid.accepted).toBe(false);
+    expect(invalid.reasons.length).toBeGreaterThanOrEqual(3);
+
+    const valid = validateModuleContribution({
+      moduleId: "marketing",
+      analysis: "Le signal doit être vérifié avec les données de campagne.",
+      conclusions: ["Une hypothèse d’acquisition mérite un test."],
+      recommendations: ["Comparer les canaux sur la même période."],
+      supportingElements: ["Données de campagne fournies par le client"],
+      uncertainties: ["La période de comparaison n’est pas encore confirmée."],
+      limits: ["Pas d’accès direct à la plateforme publicitaire."],
+      missingInformation: ["Budget et conversions par canal"],
+      verified: true,
+    });
+    expect(valid.accepted).toBe(true);
+    expect(buildSynthesisPrompt([valid.contribution])).toContain("conserve la décision finale");
   });
 });
