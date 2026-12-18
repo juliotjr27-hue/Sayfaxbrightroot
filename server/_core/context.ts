@@ -1,5 +1,6 @@
 import type { CreateExpressContextOptions } from "@trpc/server/adapters/express";
 import { sdk, type AuthenticatedUser } from "./sdk";
+import { authenticateLocalAdmin, localAuthConfigured } from "./localAuth";
 
 export type TrpcContext = {
   req: CreateExpressContextOptions["req"];
@@ -13,7 +14,9 @@ export async function createContext(
   let user: AuthenticatedUser | null = null;
 
   try {
-    user = await sdk.authenticateRequest(opts.req);
+    user = localAuthConfigured()
+      ? await authenticateLocalAdmin(opts.req)
+      : await sdk.authenticateRequest(opts.req);
   } catch (error) {
     // Authentication is optional for public procedures.
     user = null;

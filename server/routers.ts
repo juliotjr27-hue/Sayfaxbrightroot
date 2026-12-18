@@ -10,6 +10,7 @@ import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
 import { adminProcedure, publicProcedure, router } from "./_core/trpc";
 import { TRPCError } from "@trpc/server";
+import { localAdminLogin, localAuthConfigured, setupLocalAdmin } from "./_core/localAuth";
 
 const conversationInput = z.object({ conversationId: z.string().min(1).optional(), content: z.string().trim().min(1).max(12000) });
 function requireDb(db: Awaited<ReturnType<typeof getDb>>) {
@@ -24,6 +25,23 @@ export const appRouter = router({
   system: systemRouter,
   auth: router({
     me: publicProcedure.query(opts => opts.ctx.user),
+    localConfigured: publicProcedure.query(() => localAuthConfigured()),
+    setupLocal: publicProcedure.input(z.object({ username: z.string().trim().min(1).max(120), password: z.string().min(12).max(256), confirmPassword: z.string().min(1).max(256) })).mutation(async ({ input }) => {
+      if (input.password !== input.confirmPassword) throw new TRPCError({ code: "BAD_REQUEST", message: "Les deux mots de passe ne correspondent pas." });
+      const result = await setupLocalAdmin(input.username, input.password);
+      if (!result.created) throw new TRPCError({ code: "CONFLICT", message: result.reason === "weak_password" ? "Le mot de passe doit contenir au moins 12 caractères." : "Le compte administrateur est déjà initialisé." });
+      return { success: true as const };
+    }),
+    localLogin: publicProcedure.input(z.object({ username: z.string().trim().min(1).max(120), password: z.string().min(1).max(256) })).mutation(async ({ ctx, input }) => {
+      try {
+        const result = await localAdminLogin(ctx.req, ctx.res, input.username, input.password);
+        if (!result.ok) throw new TRPCError({ code: "UNAUTHORIZED", message: result.reason === "locked" ? "Trop de tentatives. Réessaie plus tard." : "Identifiant ou mot de passe incorrect." });
+        return { success: true as const, user: result.user };
+      } catch (error) {
+        if (error instanceof TRPCError) throw error;
+        throw new TRPCError({ code: "PRECONDITION_FAILED", message: "L’authentification admin locale n’est pas configurée sur ce serveur." });
+      }
+    }),
     logout: publicProcedure.mutation(({ ctx }) => {
       const cookieOptions = getSessionCookieOptions(ctx.req);
       ctx.res.clearCookie(COOKIE_NAME, { ...cookieOptions, maxAge: -1 });
