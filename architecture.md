@@ -1,13 +1,15 @@
 
 
-## Étape 6 — Tarification et devis
+## Étape 8 — Intégration, contexte, mémoire et sécurité
 
-Le moteur `server/agent/pricing.ts` relie l’analyse de prestation, le marché, les coûts réels et les règles de BRIGHTROOT sans créer un système séparé. Une demande de devis contient le périmètre, les tâches, les livrables, les coûts, les références de marché, le niveau de risque et l’autorisation d’autonomie.
+L’audit de l’architecture existante confirme que les conversations, messages, mémoires et missions sont déjà persistés et filtrés par `ownerId`. Le nouveau socle ajoute `server/agent/integrations.ts` et `server/agent/context.ts` sans créer un chatbot ou un système séparé.
 
-Le calcul additionne les coûts internes, externes, humains, outils et risques fournis. Il compare ensuite le résultat aux références comparables, applique la stratégie configurée et peut appliquer une réduction de lancement limitée. Le prix final ne peut pas descendre sous le prix minimum ni sous le coût augmenté de la marge minimale. Une référence de marché doit être traçable, comparable et datée ; aucune référence ne doit être inventée.
+Le registre d’intégrations décrit le type de connexion, les capacités, les permissions, le statut et le propriétaire. Une intégration en brouillon, expirée, révoquée ou non disponible est refusée. Même une intégration connectée ne peut être exécutée que si une capacité déclarée, une permission et un adaptateur réel existent. Les résultats d’exécution indiquent explicitement s’ils sont vérifiés. Les signatures HMAC de Webhooks peuvent être contrôlées et les identifiants d’événements peuvent être dédupliqués.
 
-Le devis est `provisional` lorsque des informations ou références fiables manquent. Il est `final` seulement lorsque le périmètre est suffisamment complet, qu’une référence fiable est disponible, que les règles de marge sont respectées et que l’autonomie est autorisée. Les risques élevés, les prix non conformes et les informations insuffisantes bloquent le devis et demandent une intervention de l’administrateur.
+Le moteur de contexte sépare client, projet, conversation et mémoire. Il ne sélectionne que les éléments du propriétaire authentifié, conserve les mémoires confirmées et demande une clarification naturelle lorsque plusieurs projets correspondent. La mémoire permanente, projet et conversation sont distinguées dans le contrat, sans confondre une information de projet avec une information générale du client.
 
-Les tables `pricing_rules`, `market_research`, `quotes` et `quote_events` assurent la persistance des paramètres, sources, calculs et modifications. Les procédures admin permettent de consulter ou modifier les règles, d’ajouter des références de marché, de créer et de consulter les devis. Le contenu complet du devis et les raisons de blocage sont conservés dans l’historique.
+L’Agent Core reçoit désormais une règle explicite : ne pas réutiliser un ancien contexte sans identité et cohérence confirmées, ne pas exécuter d’intégration sans connexion, permission, adaptateur et résultat vérifiable, et ne jamais exposer les secrets.
 
-L’envoi automatique reste soumis à un canal client réellement connecté. En l’absence d’un tel canal dans cette version, le backend prépare et persiste le devis mais retourne explicitement que la transmission n’est pas autorisée. Aucun paiement, lien de paiement, confirmation de paiement ou encaissement n’est ajouté dans cette étape.
+### Résultat de l’audit
+
+Les fondations persistantes et l’isolation serveur existantes sont réutilisées. En revanche, la plateforme actuelle reste un espace administrateur : les comptes clients séparés, les connexions OAuth/API/MCP réelles, le stockage chiffré des secrets, les Webhooks exposés et les notifications externes ne sont pas encore opérationnels. Ils devront être ajoutés avec migrations, connecteurs et tests d’intégration réels avant de déclarer une prestation externe disponible.

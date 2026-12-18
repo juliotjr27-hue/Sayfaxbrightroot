@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
+import { createHmac } from "node:crypto";
 import { ECART_GOVERNANCE, ECART_OFFICIAL_TOOLS } from "./core";
 import { buildEcartCollaborationPlan, ECART_SPECIALIZED_MODULES, renderEcartModuleGuidance, selectEcartModules } from "./modules";
 import { buildModuleContext, buildSynthesisPrompt, prepareModuleRequests, renderModuleRequest, selectModelProfile, validateModuleContribution } from "./orchestration";
 import { buildExecutionPlan, buildHumanBrief, renderExecutionGuidance } from "./execution";
 import { calculateQuote, canTransmitQuote, DEFAULT_PRICING_RULES, prepareQuote } from "./pricing";
+import { deduplicateWebhook, executeAuthorizedTool, registerIntegration, selectAvailableIntegrations, verifyWebhookSignature } from "./integrations";
+import { resolveContext, retrieveRelevantMemory, shouldSaveAsLongTermMemory } from "./context";
 import { ECART_BUSINESS_DOMAINS, ECART_INTERVENTION_MODES, ECART_OPEN_DOMAINS, ECART_SCOPE_GUIDANCE } from "./scope";
 
 describe("ADN L’ÉCART governance", () => {
@@ -230,5 +233,45 @@ describe("ADN L’ÉCART governance", () => {
       autonomyAuthorized: true,
     }, DEFAULT_PRICING_RULES, "BR-TEST-1");
     expect(canTransmitQuote(quote, false)).toEqual({ allowed: false, reason: "Aucun canal de transmission client connecté n’a été vérifié." });
+  });
+
+  it("isolates context and asks for clarification when multiple projects match", () => {
+    const result = resolveContext(7, [
+      { id: "p1", kind: "project", label: "Page vêtements", ownerId: 7, confirmed: true },
+      { id: "p2", kind: "project", label: "Page accessoires", ownerId: 7, confirmed: true },
+      { id: "other", kind: "project", label: "Autre client", ownerId: 8, confirmed: true },
+    ]);
+    expect(result.confidence).toBe("ambiguous");
+    expect(result.candidates).toHaveLength(2);
+    expect(result.clarificationQuestion).toContain("projet");
+  });
+
+  it("retrieves only confirmed memories belonging to the same owner and project", () => {
+    const memories = retrieveRelevantMemory(7, [
+      { id: "m1", kind: "memory", label: "Entreprise", ownerId: 7, projectId: "p1", memoryType: "project", confirmed: true },
+      { id: "m2", kind: "memory", label: "Autre projet", ownerId: 7, projectId: "p2", memoryType: "project", confirmed: true },
+      { id: "m3", kind: "memory", label: "Autre client", ownerId: 8, projectId: "p1", memoryType: "project", confirmed: true },
+      { id: "m4", kind: "memory", label: "Non confirmé", ownerId: 7, projectId: "p1", memoryType: "project", confirmed: false },
+    ], "p1");
+    expect(memories.map(memory => memory.id)).toEqual(["m1"]);
+    expect(shouldSaveAsLongTermMemory("Mon entreprise vend des vêtements", false, true)).toBe(true);
+    expect(shouldSaveAsLongTermMemory("Peut-être demain", false, false)).toBe(false);
+  });
+
+  it("does not execute unknown or disconnected integrations", async () => {
+    const integration = { id: "crm-1", name: "CRM", description: "CRM", kind: "api" as const, authType: "api_key" as const, capabilities: ["read_contacts"], permissions: ["contacts:read"], status: "draft" as const, available: false, ownerId: 7 };
+    expect(selectAvailableIntegrations("read_contacts", [integration])).toHaveLength(0);
+    const result = await executeAuthorizedTool({ integrationId: "crm-1", capability: "read_contacts", input: {}, authorized: true }, [integration], new Map());
+    expect(result.auditEvent).toBe("blocked");
+    expect(registerIntegration({ ...integration, id: "crm-2" }, [integration])).toHaveLength(2);
+  });
+
+  it("verifies webhook signatures and prevents duplicate events", () => {
+    const payload = "{\"event\":\"order.created\"}";
+    const signature = "sha256=" + createHmac("sha256", "secret").update(payload).digest("hex");
+    expect(verifyWebhookSignature(payload, signature, "secret")).toBe(true);
+    expect(verifyWebhookSignature(payload, signature, "wrong-secret")).toBe(false);
+    expect(deduplicateWebhook("event-1", new Set())).toBe(true);
+    expect(deduplicateWebhook("event-1", new Set(["event-1"]))).toBe(false);
   });
 });

@@ -115,3 +115,36 @@
 - Aucun canal de communication client n’est configuré pour l’envoi automatique.
 - Les migrations Drizzle doivent être exécutées dans l’environnement qui possède `DATABASE_URL` avant l’utilisation des nouvelles tables.
 - Les règles tarifaires initiales sont des valeurs par défaut et doivent être adaptées par l’administrateur à la réalité de BRIGHTROOT.
+
+
+## Étape 8 — Intégration, mémoire et conversation durable
+
+- Les intégrations doivent être décrites dans un registre avec capacités, permissions, statut, disponibilité et propriétaire.
+- Une intégration inconnue, non vérifiée, non connectée ou sans adaptateur réel est bloquée.
+- Les outils doivent retourner un résultat vérifiable ou une erreur explicite ; aucune exécution fictive n’est produite.
+- Les Webhooks doivent pouvoir vérifier une signature et dédupliquer un événement avant traitement.
+- Le contexte doit distinguer client, conversation, projet et mémoire.
+- Une mémoire ne peut être réutilisée que pour le propriétaire authentifié et après vérification de sa pertinence.
+- Plusieurs correspondances ambiguës doivent déclencher une question naturelle plutôt qu’un choix arbitraire.
+- Les mémoires non confirmées ne doivent pas être utilisées comme des faits.
+- La communication client reste naturelle, courte, multilingue et adaptée aux messages abrégés ou imparfaits.
+
+## Livré dans l’audit Étape 8
+
+- Registre et contrôles d’intégration dans `server/agent/integrations.ts`.
+- Sélection d’intégrations connectées et disponibles.
+- Refus des outils sans permission, adaptateur ou résultat vérifiable.
+- Vérification HMAC de Webhooks et déduplication d’événements.
+- Résolution de contexte et clarification en cas d’ambiguïté dans `server/agent/context.ts`.
+- Récupération de mémoire filtrée par propriétaire, projet, conversation et confirmation.
+- Règles ajoutées au contexte interne de l’Agent Core.
+- Tests d’isolation, mémoire, intégrations, Webhooks et contexte.
+
+## Limites opérationnelles restantes
+
+- Le produit actuel reste `admin-only`; un véritable espace multi-clients authentifié n’est pas encore livré.
+- Aucun fournisseur externe Meta, Google, CRM, MCP ou autre n’est connecté dans ce commit.
+- Les secrets de connecteurs nécessitent un gestionnaire sécurisé et un stockage chiffré avant production.
+- Les tables de conversations et mémoires existantes sont persistantes, mais la mémoire automatique et les mémoires projet/conversation nécessitent encore une migration dédiée et un consentement client.
+- Les notifications, pièces jointes, résumés persistants et suivi détaillé des exécutions nécessitent encore leurs services et tests d’intégration.
+- Les tests réalisés ici vérifient les garde-fous locaux ; ils ne remplacent pas des tests avec des fournisseurs externes réellement autorisés.

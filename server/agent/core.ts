@@ -98,6 +98,7 @@ export async function runAgent(context: AgentContext, input: string) {
     { role: "system", content: ECART_SCOPE_GUIDANCE },
     { role: "system", content: renderEcartModuleGuidance(collaborationPlan) },
     { role: "system", content: renderExecutionGuidance(executionPlan) },
+    { role: "system", content: "CONTEXTE ET INTÉGRATIONS : ne réutilise une mémoire, un projet ou une ancienne conversation que si l’identité et le contexte sont confirmés. Si plusieurs contextes sont possibles, pose une question naturelle et courte. N’utilise aucune intégration externe sans statut connecté, permission vérifiée, adaptateur réel et résultat vérifiable. Les clés et secrets restent côté serveur." },
     { role: "system", content: `MOBILISATION DES MODULES : utilise actuellement une architecture ${modelProfile.strategy} avec ${modelProfile.provider}. Le modèle partagé reçoit des instructions et contextes spécialisés ; ne multiplie pas les appels sans justification.\n${moduleRequests.map(renderModuleRequest).join("\n\n") || "Aucune mission spécialisée n’est préparée pour cette demande."}` },
     { role: "system", content: `Contexte de mémoire explicite autorisé :\n${memoryBlock}` },
     ...context.messages.map(message => ({ role: message.role, content: message.content } as LlmMessage)),
