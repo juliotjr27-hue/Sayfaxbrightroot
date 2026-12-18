@@ -7,6 +7,7 @@ import { buildExecutionPlan, buildHumanBrief, renderExecutionGuidance } from "./
 import { calculateQuote, canTransmitQuote, DEFAULT_PRICING_RULES, prepareQuote } from "./pricing";
 import { deduplicateWebhook, executeAuthorizedTool, registerIntegration, selectAvailableIntegrations, verifyWebhookSignature } from "./integrations";
 import { resolveContext, retrieveRelevantMemory, shouldSaveAsLongTermMemory } from "./context";
+import { assertOwnership, buildGlobalAuditFindings, canAdvanceWorkStatus, createIdempotencyKey, shouldRetryOperation } from "./platform";
 import { ECART_BUSINESS_DOMAINS, ECART_INTERVENTION_MODES, ECART_OPEN_DOMAINS, ECART_SCOPE_GUIDANCE } from "./scope";
 
 describe("ADN L’ÉCART governance", () => {
@@ -273,5 +274,25 @@ describe("ADN L’ÉCART governance", () => {
     expect(verifyWebhookSignature(payload, signature, "wrong-secret")).toBe(false);
     expect(deduplicateWebhook("event-1", new Set())).toBe(true);
     expect(deduplicateWebhook("event-1", new Set(["event-1"]))).toBe(false);
+  });
+
+  it("keeps work states ordered and never skips verification", () => {
+    expect(canAdvanceWorkStatus("requested", "prepared")).toBe(true);
+    expect(canAdvanceWorkStatus("result_received", "delivered")).toBe(false);
+    expect(canAdvanceWorkStatus("verified", "delivered")).toBe(true);
+    expect(shouldRetryOperation("failed", true, false)).toBe(true);
+    expect(shouldRetryOperation("failed", true, true)).toBe(false);
+  });
+
+  it("protects ownership and creates stable idempotency keys", () => {
+    expect(() => assertOwnership({ ownerId: 7 }, 8)).toThrow("Accès refusé");
+    expect(createIdempotencyKey(7, "task-1", "publish")).toBe("7:task-1:publish");
+  });
+
+  it("reports operational, partial and missing areas instead of overstating readiness", () => {
+    const findings = buildGlobalAuditFindings();
+    expect(findings.some(finding => finding.area === "ADN et Agent Core" && finding.state === "operational")).toBe(true);
+    expect(findings.some(finding => finding.area === "Clients externes" && finding.state === "partial")).toBe(true);
+    expect(findings.every(finding => finding.nextAction.length > 0)).toBe(true);
   });
 });

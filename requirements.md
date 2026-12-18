@@ -148,3 +148,22 @@
 - Les tables de conversations et mémoires existantes sont persistantes, mais la mémoire automatique et les mémoires projet/conversation nécessitent encore une migration dédiée et un consentement client.
 - Les notifications, pièces jointes, résumés persistants et suivi détaillé des exécutions nécessitent encore leurs services et tests d’intégration.
 - Les tests réalisés ici vérifient les garde-fous locaux ; ils ne remplacent pas des tests avec des fournisseurs externes réellement autorisés.
+
+
+## Consolidation globale — audit et priorités
+
+- La plateforme reste privée et accessible à son administrateur ; les clients communiquent par des canaux externes autorisés lorsqu’ils seront connectés.
+- L’ÉCART reste le centre de décision et d’exécution ; une automatisation externe ne devient jamais le cerveau du système.
+- Client, conversation, projet, tâche, devis, prestation, document, événement et notification sont traités comme des entités distinctes.
+- Chaque opération doit être rattachée au bon propriétaire, client, projet et tâche côté serveur.
+- Les états doivent distinguer demande, préparation, exécution, résultat reçu, vérification, livraison, blocage et échec.
+- Une tâche livrée doit avoir un résultat vérifié et une trace d’opération.
+- Les retries doivent être idempotents et limités aux opérations sans risque.
+- Les intégrations, mémoires et historiques doivent être sélectionnés par identité et contexte vérifiés.
+- Les fonctionnalités absentes ou partielles doivent rester documentées comme telles lors de l’export.
+
+## Rapport d’audit global actuel
+
+Les éléments opérationnels sont la gouvernance ADN, l’Agent Core serveur, les conversations persistantes, la mémoire explicite admin, le moteur de devis et les garde-fous d’exécution/intégration. Les éléments partiels sont la gestion des clients externes, la segmentation projet/tâche, la persistance des événements, la contextualisation multi-projet et l’administration des règles. Les éléments absents sont les connecteurs Messenger/WhatsApp/Meta/Google/CRM/MCP réels, le gestionnaire de secrets chiffrés, les Webhooks externes de production, les notifications externes, les workers de reprise, les pièces jointes, les résumés persistants et la sauvegarde/restauration automatisée.
+
+La priorité n’est pas d’ajouter davantage de modules. La priorité est de connecter progressivement les composants déjà définis, avec des migrations, procédures, permissions et tests d’intégration réels. Aucun export ne doit transformer les contrats préparatoires en promesses de fonctionnalités opérationnelles.

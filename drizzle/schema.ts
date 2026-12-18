@@ -123,6 +123,74 @@ export const quoteEvents = mysqlTable("quote_events", {
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 }, table => ({ quoteCreatedIdx: index("quote_events_quote_created_idx").on(table.quoteId, table.createdAt) }));
 
+export const clients = mysqlTable("clients", {
+  id: varchar("id", { length: 32 }).primaryKey(),
+  ownerId: int("ownerId").notNull().references(() => users.id),
+  displayName: varchar("displayName", { length: 180 }).notNull(),
+  externalChannel: varchar("externalChannel", { length: 64 }),
+  externalIdentity: varchar("externalIdentity", { length: 320 }),
+  status: varchar("status", { length: 32 }).default("active").notNull(),
+  consentStatus: varchar("consentStatus", { length: 32 }).default("unknown").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, table => ({ ownerExternalIdx: index("clients_owner_external_idx").on(table.ownerId, table.externalChannel, table.externalIdentity) }));
+
+export const projects = mysqlTable("projects", {
+  id: varchar("id", { length: 32 }).primaryKey(),
+  ownerId: int("ownerId").notNull().references(() => users.id),
+  clientId: varchar("clientId", { length: 32 }).notNull().references(() => clients.id),
+  name: varchar("name", { length: 180 }).notNull(),
+  objective: text("objective").notNull(),
+  status: varchar("status", { length: 32 }).default("active").notNull(),
+  context: text("context"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, table => ({ ownerClientIdx: index("projects_owner_client_idx").on(table.ownerId, table.clientId) }));
+
+export const workTasks = mysqlTable("work_tasks", {
+  id: varchar("id", { length: 32 }).primaryKey(),
+  ownerId: int("ownerId").notNull().references(() => users.id),
+  clientId: varchar("clientId", { length: 32 }).notNull().references(() => clients.id),
+  projectId: varchar("projectId", { length: 32 }).notNull().references(() => projects.id),
+  parentTaskId: varchar("parentTaskId", { length: 32 }),
+  title: varchar("title", { length: 180 }).notNull(),
+  description: text("description").notNull(),
+  status: varchar("status", { length: 32 }).default("pending").notNull(),
+  dependencies: text("dependencies"),
+  result: text("result"),
+  error: text("error"),
+  nextStep: text("nextStep"),
+  startedAt: timestamp("startedAt"),
+  completedAt: timestamp("completedAt"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, table => ({ ownerProjectStatusIdx: index("work_tasks_owner_project_status_idx").on(table.ownerId, table.projectId, table.status) }));
+
+export const operationEvents = mysqlTable("operation_events", {
+  id: varchar("id", { length: 32 }).primaryKey(),
+  ownerId: int("ownerId").notNull().references(() => users.id),
+  clientId: varchar("clientId", { length: 32 }),
+  projectId: varchar("projectId", { length: 32 }),
+  taskId: varchar("taskId", { length: 32 }),
+  idempotencyKey: varchar("idempotencyKey", { length: 180 }).notNull(),
+  eventType: varchar("eventType", { length: 64 }).notNull(),
+  status: varchar("status", { length: 32 }).notNull(),
+  payload: text("payload").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, table => ({ ownerIdempotencyIdx: index("operation_events_owner_idempotency_idx").on(table.ownerId, table.idempotencyKey) }));
+
+export const notifications = mysqlTable("notifications", {
+  id: varchar("id", { length: 32 }).primaryKey(),
+  ownerId: int("ownerId").notNull().references(() => users.id),
+  clientId: varchar("clientId", { length: 32 }),
+  projectId: varchar("projectId", { length: 32 }),
+  taskId: varchar("taskId", { length: 32 }),
+  kind: varchar("kind", { length: 64 }).notNull(),
+  message: text("message").notNull(),
+  status: varchar("status", { length: 32 }).default("pending").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, table => ({ ownerStatusIdx: index("notifications_owner_status_idx").on(table.ownerId, table.status) }));
+
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
 export type Conversation = typeof conversations.$inferSelect;
@@ -133,3 +201,8 @@ export type PricingRule = typeof pricingRules.$inferSelect;
 export type MarketResearch = typeof marketResearch.$inferSelect;
 export type Quote = typeof quotes.$inferSelect;
 export type QuoteEvent = typeof quoteEvents.$inferSelect;
+export type Client = typeof clients.$inferSelect;
+export type Project = typeof projects.$inferSelect;
+export type WorkTask = typeof workTasks.$inferSelect;
+export type OperationEvent = typeof operationEvents.$inferSelect;
+export type Notification = typeof notifications.$inferSelect;
