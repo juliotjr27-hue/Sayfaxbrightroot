@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ECART_GOVERNANCE, ECART_OFFICIAL_TOOLS } from "./core";
 import { buildEcartCollaborationPlan, ECART_SPECIALIZED_MODULES, renderEcartModuleGuidance, selectEcartModules } from "./modules";
 import { buildModuleContext, buildSynthesisPrompt, prepareModuleRequests, renderModuleRequest, selectModelProfile, validateModuleContribution } from "./orchestration";
+import { buildExecutionPlan, buildHumanBrief, renderExecutionGuidance } from "./execution";
 import { ECART_BUSINESS_DOMAINS, ECART_INTERVENTION_MODES, ECART_OPEN_DOMAINS, ECART_SCOPE_GUIDANCE } from "./scope";
 
 describe("ADN L’ÉCART governance", () => {
@@ -152,5 +153,36 @@ describe("ADN L’ÉCART governance", () => {
     });
     expect(valid.accepted).toBe(true);
     expect(buildSynthesisPrompt([valid.contribution])).toContain("conserve la décision finale");
+  });
+
+  it("chooses direct execution for work that needs no external capability", () => {
+    const plan = buildExecutionPlan("Aide-moi à rédiger une proposition commerciale claire");
+    expect(plan.mode).toBe("ecart_only");
+    expect(plan.humanInterventionRequired).toBe(false);
+    expect(plan.verificationRequired).toBe(true);
+  });
+
+  it("requires a verified external tool instead of pretending an integration exists", () => {
+    const plan = buildExecutionPlan("Connecte mon CRM à une API et automatise les données");
+    expect(plan.mode).toBe("ecart_with_external_tools");
+    expect(plan.tasks.some(task => task.kind === "external_tool" && task.status === "waiting")).toBe(true);
+    expect(renderExecutionGuidance(plan)).toContain("Ne prétends pas avoir utilisé un outil");
+  });
+
+  it("prepares human coordination and authorization for sensitive or practical work", () => {
+    const plan = buildExecutionPlan("Il faut un professionnel sur site pour installer et acheter le matériel");
+    expect(plan.mode).toBe("ecart_with_tools_and_human");
+    expect(plan.humanInterventionRequired).toBe(true);
+    expect(plan.authorizationRequired).toBe(true);
+    const brief = buildHumanBrief("Installer le matériel sur site", plan);
+    expect(brief?.checksBeforeApproval.join(" ")).toContain("Autorisation confirmée");
+  });
+
+  it("keeps client communication short, natural and tolerant of abbreviated or imperfect writing", () => {
+    expect(ECART_GOVERNANCE).toContain("courte et proportionnée à la demande");
+    expect(ECART_GOVERNANCE).toContain("abréviations");
+    expect(ECART_GOVERNANCE).toContain("fautes légères");
+    expect(ECART_GOVERNANCE).toContain("plusieurs langues mélangées");
+    expect(renderExecutionGuidance(buildExecutionPlan("aide moi vite stp"))).toContain("Comprends aussi les messages abrégés");
   });
 });

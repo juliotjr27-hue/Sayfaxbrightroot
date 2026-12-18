@@ -54,3 +54,33 @@
 - Les knowledge sources ne sont pas encore persistées dans une base dédiée et ne sont pas automatiquement ingérées.
 - Les contributions sont préparées et gouvernées dans le flux Agent Core ; l’exécution de plusieurs appels LLM indépendants puis leur agrégation automatique viendra après les tests d’intégration et la définition des coûts.
 - Le routage vers plusieurs fournisseurs ou modèles reste un contrat évolutif ; il ne doit être activé qu’avec des capacités réellement vérifiées.
+
+
+## Étape 5 — Exécution et communication client
+
+- Le système choisit entre exécution interne, outil externe, outil plus intervention humaine ou limitation selon le besoin réel.
+- Une mission est décomposée en tâches avec dépendances, statut, autorisation et critères de qualité.
+- Les tâches terminées, en cours, en attente, bloquées et vérifiées doivent pouvoir être distinguées.
+- Aucun outil, intervenant ou résultat ne doit être déclaré opérationnel sans confirmation réelle.
+- Les actions sensibles, dépenses et engagements nécessitent une autorisation appropriée.
+- Une intervention humaine peut être préparée avec un brief complet sans être déclarée engagée avant confirmation.
+- La communication client doit rester naturelle, courte et adaptée à la taille de la demande.
+- La compréhension doit tolérer les abréviations, les mots manquants, les fautes légères, l’orthographe approximative et le mélange de langues.
+- Le système ne corrige pas automatiquement le client et ne demande pas une reformulation lorsque l’intention est suffisamment claire.
+
+## Livré dans l’Étape 5
+
+- Planificateur d’exécution dans `server/agent/execution.ts`.
+- Sélection des modes `ecart_only`, `ecart_with_external_tools`, `ecart_with_tools_and_human` et `limitation`.
+- Décomposition de tâches et suivi initial des statuts.
+- Contrat de brief pour intervention humaine et contrôles d’autorisation.
+- Guidance d’exécution injectée dans le noyau Agent Core.
+- Règles de communication client naturelle, courte, multilingue et tolérante aux fautes.
+- Tests des modes d’exécution, des limites, de l’autorisation et de la communication.
+
+## Limites restant à résoudre
+
+- Les outils externes ne sont pas encore connectés par cette étape.
+- Le suivi persistant des tâches et des intervenants humains nécessitera des tables et des procédures dédiées après validation du flux.
+- Aucun message ou mandat n’est envoyé automatiquement à une équipe humaine.
+- La détection de l’intention et de la langue reste principalement confiée au contexte gouverné du modèle ; elle devra être évaluée sur des messages réels et variés.
