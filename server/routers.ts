@@ -2,8 +2,9 @@ import { z } from "zod";
 import { nanoid } from "nanoid";
 import { and, desc, eq } from "drizzle-orm";
 import { conversations, memories, messages, missions } from "../drizzle/schema";
-import { getDb, getConversation, listConversations, listMemories, listMessages, listMissions } from "./db";
+import { getDb, getConversation, listConversations, listMemories, listMessages, listMissions, getPricingRules, savePricingRules, listMarketResearch, saveMarketResearch, saveQuote, listQuotes, saveQuoteEvent } from "./db";
 import { runAgent } from "./agent/core";
+import { DEFAULT_PRICING_RULES, prepareQuote, type MarketReference, type PricingRules, type QuoteRequest } from "./agent/pricing";
 import { COOKIE_NAME } from "@shared/const";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
@@ -100,6 +101,40 @@ export const appRouter = router({
       const id = nanoid(16);
       await db.insert(missions).values({ id, ownerId: ctx.user.id, conversationId: input.conversationId, title: input.title, objective: input.objective, status: "received" });
       return { id };
+    }),
+    pricingRules: adminProcedure.query(async ({ ctx }) => {
+      const saved = await getPricingRules(ctx.user.id);
+      if (!saved) return DEFAULT_PRICING_RULES;
+      return {
+        currency: saved.currency,
+        minimumPrice: saved.minimumPriceCents / 100,
+        minimumMarginRate: saved.minimumMarginBasisPoints / 10000,
+        maximumDiscountRate: saved.maximumDiscountBasisPoints / 10000,
+        launchDiscountRate: saved.launchDiscountBasisPoints / 10000,
+        strategy: saved.strategy as PricingRules["strategy"],
+        defaultValidityDays: saved.validityDays,
+        defaultRevisionCount: saved.revisionCount,
+      } satisfies PricingRules;
+    }),
+    savePricingRules: adminProcedure.input(z.object({ currency: z.string().trim().min(3).max(8), minimumPrice: z.number().nonnegative(), minimumMarginRate: z.number().min(0).max(1), maximumDiscountRate: z.number().min(0).max(1), launchDiscountRate: z.number().min(0).max(1), strategy: z.enum(["launch_competitive", "standard", "value_based"]), defaultValidityDays: z.number().int().min(1).max(365), defaultRevisionCount: z.number().int().min(0).max(20) })).mutation(async ({ ctx, input }) => {
+      await savePricingRules({ id: `rules-${ctx.user.id}`, ownerId: ctx.user.id, currency: input.currency, minimumPriceCents: Math.round(input.minimumPrice * 100), minimumMarginBasisPoints: Math.round(input.minimumMarginRate * 10000), maximumDiscountBasisPoints: Math.round(input.maximumDiscountRate * 10000), launchDiscountBasisPoints: Math.round(input.launchDiscountRate * 10000), strategy: input.strategy, validityDays: input.defaultValidityDays, revisionCount: input.defaultRevisionCount });
+      return { success: true } as const;
+    }),
+    marketResearch: adminProcedure.input(z.object({ service: z.string().trim().min(1).max(180).optional() })).query(({ ctx, input }) => listMarketResearch(ctx.user.id, input.service)),
+    addMarketResearch: adminProcedure.input(z.object({ service: z.string().trim().min(1).max(180), sourceId: z.string().trim().min(1).max(180), provider: z.string().trim().min(1).max(180), referenceUrl: z.string().url().optional(), price: z.number().nonnegative(), currency: z.string().trim().min(3).max(8), reliability: z.enum(["unverified", "partially_verified", "verified"]), comparable: z.boolean(), capturedAt: z.coerce.date(), notes: z.string().max(2000).optional() })).mutation(async ({ ctx, input }) => {
+      await saveMarketResearch({ id: nanoid(16), ownerId: ctx.user.id, service: input.service, sourceId: input.sourceId, provider: input.provider, referenceUrl: input.referenceUrl, priceCents: Math.round(input.price * 100), currency: input.currency, reliability: input.reliability, comparable: input.comparable ? 1 : 0, capturedAt: input.capturedAt, notes: input.notes });
+      return { success: true } as const;
+    }),
+    quotes: adminProcedure.query(({ ctx }) => listQuotes(ctx.user.id)),
+    createQuote: adminProcedure.input(z.object({ clientName: z.string().max(180).optional(), clientContact: z.string().max(320).optional(), description: z.string().trim().min(1).max(8000), tasks: z.array(z.string().trim().min(1)).min(1).max(50), deliverables: z.array(z.string().trim().min(1)).min(1).max(50), estimatedHours: z.number().positive().optional(), deadline: z.string().max(120).optional(), paymentTerms: z.string().max(500).optional(), revisions: z.number().int().min(0).max(20).optional(), costs: z.array(z.object({ label: z.string().min(1).max(180), amount: z.number().nonnegative(), source: z.enum(["internal", "external", "human", "tool", "risk"]) })).min(1), marketReferences: z.array(z.object({ sourceId: z.string().min(1), provider: z.string().min(1), service: z.string().min(1), price: z.number().nonnegative(), currency: z.string().min(3), capturedAt: z.string(), url: z.string().url().optional(), reliability: z.enum(["unverified", "partially_verified", "verified"]), comparable: z.boolean(), notes: z.string().optional() })).max(50), requiredInformationComplete: z.boolean(), riskLevel: z.enum(["low", "medium", "high"]), autonomyAuthorized: z.boolean(), conversationId: z.string().optional(), missionId: z.string().optional() })).mutation(async ({ ctx, input }) => {
+      const savedRules = await getPricingRules(ctx.user.id);
+      const rules: PricingRules = savedRules ? { currency: savedRules.currency, minimumPrice: savedRules.minimumPriceCents / 100, minimumMarginRate: savedRules.minimumMarginBasisPoints / 10000, maximumDiscountRate: savedRules.maximumDiscountBasisPoints / 10000, launchDiscountRate: savedRules.launchDiscountBasisPoints / 10000, strategy: savedRules.strategy as PricingRules["strategy"], defaultValidityDays: savedRules.validityDays, defaultRevisionCount: savedRules.revisionCount } : DEFAULT_PRICING_RULES;
+      const request: QuoteRequest = input;
+      const quote = prepareQuote(request, rules);
+      const id = nanoid(16);
+      await saveQuote({ id, ownerId: ctx.user.id, missionId: input.missionId, conversationId: input.conversationId, quoteNumber: quote.quoteNumber, clientName: quote.clientName, clientContact: quote.clientContact, status: quote.status, currency: quote.currency, totalCents: Math.round(quote.total * 100), payload: JSON.stringify(quote) });
+      await saveQuoteEvent({ id: nanoid(16), quoteId: id, ownerId: ctx.user.id, eventType: "created", payload: JSON.stringify({ status: quote.status, total: quote.total, blockingReasons: quote.blockingReasons }) });
+      return { id, quote, transmission: { allowed: false, reason: "Aucun canal client connecté n’est configuré dans cette étape." } };
     }),
   }),
 });

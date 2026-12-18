@@ -67,9 +67,69 @@ export const missions = mysqlTable("missions", {
   ownerStatusIdx: index("missions_owner_status_idx").on(table.ownerId, table.status),
 }));
 
+export const pricingRules = mysqlTable("pricing_rules", {
+  id: varchar("id", { length: 32 }).primaryKey(),
+  ownerId: int("ownerId").notNull().references(() => users.id),
+  currency: varchar("currency", { length: 8 }).notNull(),
+  minimumPriceCents: int("minimumPriceCents").notNull(),
+  minimumMarginBasisPoints: int("minimumMarginBasisPoints").notNull(),
+  maximumDiscountBasisPoints: int("maximumDiscountBasisPoints").notNull(),
+  launchDiscountBasisPoints: int("launchDiscountBasisPoints").notNull(),
+  strategy: varchar("strategy", { length: 32 }).notNull(),
+  validityDays: int("validityDays").notNull(),
+  revisionCount: int("revisionCount").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, table => ({ ownerIdx: index("pricing_rules_owner_idx").on(table.ownerId) }));
+
+export const marketResearch = mysqlTable("market_research", {
+  id: varchar("id", { length: 32 }).primaryKey(),
+  ownerId: int("ownerId").notNull().references(() => users.id),
+  service: varchar("service", { length: 180 }).notNull(),
+  sourceId: varchar("sourceId", { length: 180 }).notNull(),
+  provider: varchar("provider", { length: 180 }).notNull(),
+  referenceUrl: text("referenceUrl"),
+  priceCents: int("priceCents").notNull(),
+  currency: varchar("currency", { length: 8 }).notNull(),
+  reliability: varchar("reliability", { length: 32 }).notNull(),
+  comparable: int("comparable").notNull(),
+  capturedAt: timestamp("capturedAt").notNull(),
+  notes: text("notes"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, table => ({ ownerServiceIdx: index("market_research_owner_service_idx").on(table.ownerId, table.service) }));
+
+export const quotes = mysqlTable("quotes", {
+  id: varchar("id", { length: 32 }).primaryKey(),
+  ownerId: int("ownerId").notNull().references(() => users.id),
+  missionId: varchar("missionId", { length: 32 }),
+  conversationId: varchar("conversationId", { length: 32 }),
+  quoteNumber: varchar("quoteNumber", { length: 64 }).notNull(),
+  clientName: varchar("clientName", { length: 180 }),
+  clientContact: varchar("clientContact", { length: 320 }),
+  status: varchar("status", { length: 32 }).notNull(),
+  currency: varchar("currency", { length: 8 }).notNull(),
+  totalCents: int("totalCents").notNull(),
+  payload: text("payload").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, table => ({ ownerStatusIdx: index("quotes_owner_status_idx").on(table.ownerId, table.status) }));
+
+export const quoteEvents = mysqlTable("quote_events", {
+  id: varchar("id", { length: 32 }).primaryKey(),
+  quoteId: varchar("quoteId", { length: 32 }).notNull().references(() => quotes.id),
+  ownerId: int("ownerId").notNull().references(() => users.id),
+  eventType: varchar("eventType", { length: 64 }).notNull(),
+  payload: text("payload").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, table => ({ quoteCreatedIdx: index("quote_events_quote_created_idx").on(table.quoteId, table.createdAt) }));
+
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
 export type Conversation = typeof conversations.$inferSelect;
 export type Message = typeof messages.$inferSelect;
 export type Memory = typeof memories.$inferSelect;
 export type Mission = typeof missions.$inferSelect;
+export type PricingRule = typeof pricingRules.$inferSelect;
+export type MarketResearch = typeof marketResearch.$inferSelect;
+export type Quote = typeof quotes.$inferSelect;
+export type QuoteEvent = typeof quoteEvents.$inferSelect;

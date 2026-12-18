@@ -3,6 +3,7 @@ import { ECART_GOVERNANCE, ECART_OFFICIAL_TOOLS } from "./core";
 import { buildEcartCollaborationPlan, ECART_SPECIALIZED_MODULES, renderEcartModuleGuidance, selectEcartModules } from "./modules";
 import { buildModuleContext, buildSynthesisPrompt, prepareModuleRequests, renderModuleRequest, selectModelProfile, validateModuleContribution } from "./orchestration";
 import { buildExecutionPlan, buildHumanBrief, renderExecutionGuidance } from "./execution";
+import { calculateQuote, canTransmitQuote, DEFAULT_PRICING_RULES, prepareQuote } from "./pricing";
 import { ECART_BUSINESS_DOMAINS, ECART_INTERVENTION_MODES, ECART_OPEN_DOMAINS, ECART_SCOPE_GUIDANCE } from "./scope";
 
 describe("ADN L’ÉCART governance", () => {
@@ -184,5 +185,50 @@ describe("ADN L’ÉCART governance", () => {
     expect(ECART_GOVERNANCE).toContain("fautes légères");
     expect(ECART_GOVERNANCE).toContain("plusieurs langues mélangées");
     expect(renderExecutionGuidance(buildExecutionPlan("aide moi vite stp"))).toContain("Comprends aussi les messages abrégés");
+  });
+
+  it("calculates a competitive launch quote without selling below cost and margin", () => {
+    const quote = prepareQuote({
+      description: "Créer une landing page",
+      tasks: ["Conception", "Développement"],
+      deliverables: ["Landing page publiée"],
+      costs: [{ label: "Temps de travail", amount: 300, source: "internal" }],
+      marketReferences: [{ sourceId: "market-1", provider: "Reference fiable", service: "Landing page", price: 600, currency: "EUR", capturedAt: "2026-12-18", reliability: "verified", comparable: true }],
+      requiredInformationComplete: true,
+      riskLevel: "low",
+      autonomyAuthorized: true,
+    });
+    expect(quote.status).toBe("final");
+    expect(quote.total).toBeGreaterThanOrEqual(360);
+    expect(quote.marketMedian).toBe(600);
+  });
+
+  it("keeps incomplete or weakly sourced requests provisional or blocked", () => {
+    const calculation = calculateQuote({
+      description: "Mission à préciser",
+      tasks: ["Analyse"],
+      deliverables: ["Rapport"],
+      costs: [{ label: "Coût", amount: 100, source: "internal" }],
+      marketReferences: [],
+      requiredInformationComplete: false,
+      riskLevel: "medium",
+      autonomyAuthorized: false,
+    });
+    expect(calculation.status).toBe("blocked");
+    expect(calculation.blockingReasons.join(" ")).toContain("référence de marché");
+  });
+
+  it("never allows transmission without a verified channel", () => {
+    const quote = prepareQuote({
+      description: "Audit simple",
+      tasks: ["Audit"],
+      deliverables: ["Recommandations"],
+      costs: [{ label: "Travail", amount: 100, source: "internal" }],
+      marketReferences: [{ sourceId: "market-2", provider: "Source", service: "Audit", price: 200, currency: "EUR", capturedAt: "2026-12-18", reliability: "verified", comparable: true }],
+      requiredInformationComplete: true,
+      riskLevel: "low",
+      autonomyAuthorized: true,
+    }, DEFAULT_PRICING_RULES, "BR-TEST-1");
+    expect(canTransmitQuote(quote, false)).toEqual({ allowed: false, reason: "Aucun canal de transmission client connecté n’a été vérifié." });
   });
 });

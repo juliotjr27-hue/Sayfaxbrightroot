@@ -1,15 +1,13 @@
 
 
-## Étape 5 — Architecture d’exécution
+## Étape 6 — Tarification et devis
 
-Le fichier `server/agent/execution.ts` définit le plan d’exécution de L’ÉCART. Une mission peut être traitée par L’ÉCART seul, avec un outil externe réellement connecté, ou avec des outils et une intervention humaine. Le choix dépend du besoin réel et non de la disponibilité d’une capacité.
+Le moteur `server/agent/pricing.ts` relie l’analyse de prestation, le marché, les coûts réels et les règles de BRIGHTROOT sans créer un système séparé. Une demande de devis contient le périmètre, les tâches, les livrables, les coûts, les références de marché, le niveau de risque et l’autorisation d’autonomie.
 
-Le plan décompose la mission en tâches internes, externes ou humaines. Chaque tâche possède un statut, des dépendances, un indicateur de vérification, des critères de qualité et, si nécessaire, une autorisation. Une tâche en attente d’outil ou d’humain n’est jamais présentée comme terminée. Les actions sensibles, dépenses et engagements nécessitent une autorisation appropriée.
+Le calcul additionne les coûts internes, externes, humains, outils et risques fournis. Il compare ensuite le résultat aux références comparables, applique la stratégie configurée et peut appliquer une réduction de lancement limitée. Le prix final ne peut pas descendre sous le prix minimum ni sous le coût augmenté de la marge minimale. Une référence de marché doit être traçable, comparable et datée ; aucune référence ne doit être inventée.
 
-Lorsqu’une intervention humaine est nécessaire, `buildHumanBrief()` prépare une mission, le profil recherché, les tâches, les instructions, les ressources, les critères de qualité et les contrôles avant validation. Ce mécanisme prépare une coordination ; il ne prétend pas avoir contacté une équipe ou engagé un professionnel sans outil et confirmation réels.
+Le devis est `provisional` lorsque des informations ou références fiables manquent. Il est `final` seulement lorsque le périmètre est suffisamment complet, qu’une référence fiable est disponible, que les règles de marge sont respectées et que l’autonomie est autorisée. Les risques élevés, les prix non conformes et les informations insuffisantes bloquent le devis et demandent une intervention de l’administrateur.
 
-### Communication client
+Les tables `pricing_rules`, `market_research`, `quotes` et `quote_events` assurent la persistance des paramètres, sources, calculs et modifications. Les procédures admin permettent de consulter ou modifier les règles, d’ajouter des références de marché, de créer et de consulter les devis. Le contenu complet du devis et les raisons de blocage sont conservés dans l’historique.
 
-La gouvernance centrale impose une réponse naturelle, courte et proportionnée à la demande. Le système s’adapte à la langue, au mélange de langues et au niveau de formalité du client. Il doit comprendre les messages abrégés, les mots manquants, les fautes légères et l’orthographe approximative sans corriger automatiquement ni humilier la personne. Si le sens est suffisamment clair, il répond directement ; si une ambiguïté peut changer le résultat, il pose une question courte.
-
-Les statuts internes, le raisonnement, les modules, les outils et les limites techniques ne sont pas exposés mécaniquement au client. Ils sont transformés en explication simple, en résultat utile ou en prochaine étape claire.
+L’envoi automatique reste soumis à un canal client réellement connecté. En l’absence d’un tel canal dans cette version, le backend prépare et persiste le devis mais retourne explicitement que la transmission n’est pas autorisée. Aucun paiement, lien de paiement, confirmation de paiement ou encaissement n’est ajouté dans cette étape.

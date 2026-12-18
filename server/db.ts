@@ -1,7 +1,7 @@
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import mysql from "mysql2/promise";
-import { InsertUser, users, conversations, messages, memories, missions } from "../drizzle/schema";
+import { InsertUser, users, conversations, messages, memories, missions, pricingRules, marketResearch, quotes, quoteEvents } from "../drizzle/schema";
 import { ENV } from './_core/env';
 
 const IDLE_TIMEOUT_MS = 240_000;
@@ -119,4 +119,39 @@ export async function listMemories(ownerId: number) {
 export async function listMissions(ownerId: number) {
   const db = await getDb(); if (!db) throw new Error("Database is not available");
   return db.select().from(missions).where(eq(missions.ownerId, ownerId)).orderBy(desc(missions.updatedAt));
+}
+
+export async function getPricingRules(ownerId: number) {
+  const db = await getDb(); if (!db) throw new Error("Database is not available");
+  return (await db.select().from(pricingRules).where(eq(pricingRules.ownerId, ownerId)).limit(1))[0];
+}
+
+export async function savePricingRules(values: typeof pricingRules.$inferInsert) {
+  const db = await getDb(); if (!db) throw new Error("Database is not available");
+  await db.insert(pricingRules).values(values).onDuplicateKeyUpdate({ set: { ...values, updatedAt: new Date() } });
+}
+
+export async function listMarketResearch(ownerId: number, service?: string) {
+  const db = await getDb(); if (!db) throw new Error("Database is not available");
+  return db.select().from(marketResearch).where(service ? and(eq(marketResearch.ownerId, ownerId), eq(marketResearch.service, service)) : eq(marketResearch.ownerId, ownerId)).orderBy(desc(marketResearch.capturedAt));
+}
+
+export async function saveMarketResearch(values: typeof marketResearch.$inferInsert) {
+  const db = await getDb(); if (!db) throw new Error("Database is not available");
+  await db.insert(marketResearch).values(values);
+}
+
+export async function saveQuote(values: typeof quotes.$inferInsert) {
+  const db = await getDb(); if (!db) throw new Error("Database is not available");
+  await db.insert(quotes).values(values);
+}
+
+export async function listQuotes(ownerId: number) {
+  const db = await getDb(); if (!db) throw new Error("Database is not available");
+  return db.select().from(quotes).where(eq(quotes.ownerId, ownerId)).orderBy(desc(quotes.updatedAt));
+}
+
+export async function saveQuoteEvent(values: typeof quoteEvents.$inferInsert) {
+  const db = await getDb(); if (!db) throw new Error("Database is not available");
+  await db.insert(quoteEvents).values(values);
 }

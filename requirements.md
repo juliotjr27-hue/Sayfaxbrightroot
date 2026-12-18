@@ -84,3 +84,34 @@
 - Le suivi persistant des tâches et des intervenants humains nécessitera des tables et des procédures dédiées après validation du flux.
 - Aucun message ou mandat n’est envoyé automatiquement à une équipe humaine.
 - La détection de l’intention et de la langue reste principalement confiée au contexte gouverné du modèle ; elle devra être évaluée sur des messages réels et variés.
+
+
+## Étape 6 — Devis et tarification
+
+- Le devis reste intégré à l’ADN, aux modules, à l’exécution et à la communication de L’ÉCART.
+- L’analyse distingue besoin réel, tâches, livrables, périmètre, contraintes et questions indispensables.
+- Toute référence de marché doit être réelle, datée, traçable et comparable ; aucune référence n’est inventée.
+- Les coûts internes, externes, humains, outils, risques, temps et marge sont pris en compte lorsqu’ils sont fournis.
+- Les règles administrateur comprennent prix minimum, marge minimale, limites de réduction, stratégie, validité et révisions.
+- La stratégie `launch_competitive` peut réduire le prix dans la limite configurée sans vendre sous les coûts et la marge minimale.
+- Une estimation provisoire est distinguée d’un devis définitif.
+- Un devis à risque élevé, incomplet, non rentable ou non autorisé est bloqué et demande une intervention appropriée.
+- Les devis, calculs, recherches, références et événements sont persistés et traçables.
+- La transmission automatique ne peut être déclarée active qu’avec un canal client réel, connecté et vérifié.
+- Le paiement, l’encaissement et les confirmations de paiement restent hors périmètre.
+
+## Livré dans l’Étape 6
+
+- Moteur de calcul dans `server/agent/pricing.ts`.
+- Calcul de coût, marché, réduction de lancement, marge et prix final.
+- Distinction `provisional`, `final` et `blocked`.
+- Tables persistantes pour règles tarifaires, recherches de marché, devis et événements.
+- Procédures admin pour règles, références et devis.
+- Tests du calcul, des garde-fous et de la transmission sans canal connecté.
+
+## Limites restant à résoudre
+
+- Aucun moteur de recherche web ou fournisseur de données marché n’est connecté automatiquement dans cette étape ; les références doivent être apportées par une source réelle et vérifiable.
+- Aucun canal de communication client n’est configuré pour l’envoi automatique.
+- Les migrations Drizzle doivent être exécutées dans l’environnement qui possède `DATABASE_URL` avant l’utilisation des nouvelles tables.
+- Les règles tarifaires initiales sont des valeurs par défaut et doivent être adaptées par l’administrateur à la réalité de BRIGHTROOT.
