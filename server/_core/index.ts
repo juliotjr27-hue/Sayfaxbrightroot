@@ -1,6 +1,5 @@
 import "dotenv/config";
 import dotenv from "dotenv";
-dotenv.config({ path: ".env.local", override: false });
 import express from "express";
 import { createServer } from "http";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
@@ -9,6 +8,10 @@ import { publicPlatformScript } from "./publicConfig";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
+import { applyLocalEnvFallback } from "./localAuthConfig";
+
+const localEnvironment = dotenv.config({ path: ".env.local", override: false }).parsed;
+if (localEnvironment) applyLocalEnvFallback(process.env, localEnvironment);
 
 async function startServer() {
   const app = express();

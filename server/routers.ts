@@ -4,7 +4,7 @@ import { and, desc, eq } from "drizzle-orm";
 import { conversations, memories, messages, missions } from "../drizzle/schema";
 import { getDb, getConversation, listConversations, listMemories, listMessages, listMissions, getPricingRules, savePricingRules, listMarketResearch, saveMarketResearch, saveQuote, listQuotes, saveQuoteEvent } from "./db";
 import { runAgent } from "./agent/core";
-import { DEFAULT_PRICING_RULES, prepareQuote, type MarketReference, type PricingRules, type QuoteRequest } from "./agent/pricing";
+import { DEFAULT_PRICING_RULES, normalizeCurrencyCode, prepareQuote, type MarketReference, type PricingRules, type QuoteRequest } from "./agent/pricing";
 import { COOKIE_NAME } from "@shared/const";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
@@ -13,6 +13,7 @@ import { TRPCError } from "@trpc/server";
 import { localAdminLogin, localAuthConfigured, setupLocalAdmin } from "./_core/localAuth";
 
 const conversationInput = z.object({ conversationId: z.string().min(1).optional(), content: z.string().trim().min(1).max(12000) });
+const currencyCodeInput = z.string().trim().length(3).transform(value => value.toUpperCase()).refine(value => normalizeCurrencyCode(value) !== undefined, { message: "Code de devise ISO 4217 inconnu." });
 function requireDb(db: Awaited<ReturnType<typeof getDb>>) {
   if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "La base de données n’est pas disponible" });
   return db;
@@ -26,10 +27,20 @@ export const appRouter = router({
   auth: router({
     me: publicProcedure.query(opts => opts.ctx.user),
     localConfigured: publicProcedure.query(() => localAuthConfigured()),
-    setupLocal: publicProcedure.input(z.object({ username: z.string().trim().min(1).max(120), password: z.string().min(12).max(256), confirmPassword: z.string().min(1).max(256) })).mutation(async ({ input }) => {
+    setupLocal: publicProcedure.input(z.object({ username: z.string().trim().min(1).max(120), password: z.string().min(12).max(256), confirmPassword: z.string().min(1).max(256), setupToken: z.string().min(1).max(256) })).mutation(async ({ input }) => {
       if (input.password !== input.confirmPassword) throw new TRPCError({ code: "BAD_REQUEST", message: "Les deux mots de passe ne correspondent pas." });
-      const result = await setupLocalAdmin(input.username, input.password);
-      if (!result.created) throw new TRPCError({ code: "CONFLICT", message: result.reason === "weak_password" ? "Le mot de passe doit contenir au moins 12 caractères." : "Le compte administrateur est déjà initialisé." });
+      const result = await setupLocalAdmin(input.username, input.password, input.setupToken);
+      if (!result.created) {
+        if (result.reason === "weak_password") throw new TRPCError({ code: "BAD_REQUEST", message: "Le mot de passe doit contenir au moins 12 caractères." });
+        if (result.reason === "setup_token_invalid") throw new TRPCError({ code: "UNAUTHORIZED", message: "Jeton de première installation invalide." });
+        if (result.reason === "already_configured" || result.reason === "setup_in_progress") throw new TRPCError({ code: "CONFLICT", message: result.reason === "setup_in_progress" ? "Une première installation est déjà en cours. Réessaie dans un instant." : "Le compte administrateur est déjà initialisé." });
+        const message = result.reason === "setup_token_not_configured"
+          ? "La première installation n’est pas activée sur ce serveur."
+          : result.reason === "setup_token_consumed"
+            ? "Le jeton de première installation a déjà été utilisé."
+            : "La configuration admin est partielle ; une correction serveur est nécessaire.";
+        throw new TRPCError({ code: "PRECONDITION_FAILED", message });
+      }
       return { success: true as const };
     }),
     localLogin: publicProcedure.input(z.object({ username: z.string().trim().min(1).max(120), password: z.string().min(1).max(256) })).mutation(async ({ ctx, input }) => {
@@ -134,17 +145,17 @@ export const appRouter = router({
         defaultRevisionCount: saved.revisionCount,
       } satisfies PricingRules;
     }),
-    savePricingRules: adminProcedure.input(z.object({ currency: z.string().trim().min(3).max(8), minimumPrice: z.number().nonnegative(), minimumMarginRate: z.number().min(0).max(1), maximumDiscountRate: z.number().min(0).max(1), launchDiscountRate: z.number().min(0).max(1), strategy: z.enum(["launch_competitive", "standard", "value_based"]), defaultValidityDays: z.number().int().min(1).max(365), defaultRevisionCount: z.number().int().min(0).max(20) })).mutation(async ({ ctx, input }) => {
+    savePricingRules: adminProcedure.input(z.object({ currency: currencyCodeInput, minimumPrice: z.number().nonnegative(), minimumMarginRate: z.number().min(0).max(1), maximumDiscountRate: z.number().min(0).max(1), launchDiscountRate: z.number().min(0).max(1), strategy: z.enum(["launch_competitive", "standard", "value_based"]), defaultValidityDays: z.number().int().min(1).max(365), defaultRevisionCount: z.number().int().min(0).max(20) })).mutation(async ({ ctx, input }) => {
       await savePricingRules({ id: `rules-${ctx.user.id}`, ownerId: ctx.user.id, currency: input.currency, minimumPriceCents: Math.round(input.minimumPrice * 100), minimumMarginBasisPoints: Math.round(input.minimumMarginRate * 10000), maximumDiscountBasisPoints: Math.round(input.maximumDiscountRate * 10000), launchDiscountBasisPoints: Math.round(input.launchDiscountRate * 10000), strategy: input.strategy, validityDays: input.defaultValidityDays, revisionCount: input.defaultRevisionCount });
       return { success: true } as const;
     }),
     marketResearch: adminProcedure.input(z.object({ service: z.string().trim().min(1).max(180).optional() })).query(({ ctx, input }) => listMarketResearch(ctx.user.id, input.service)),
-    addMarketResearch: adminProcedure.input(z.object({ service: z.string().trim().min(1).max(180), sourceId: z.string().trim().min(1).max(180), provider: z.string().trim().min(1).max(180), referenceUrl: z.string().url().optional(), price: z.number().nonnegative(), currency: z.string().trim().min(3).max(8), reliability: z.enum(["unverified", "partially_verified", "verified"]), comparable: z.boolean(), capturedAt: z.coerce.date(), notes: z.string().max(2000).optional() })).mutation(async ({ ctx, input }) => {
+    addMarketResearch: adminProcedure.input(z.object({ service: z.string().trim().min(1).max(180), sourceId: z.string().trim().min(1).max(180), provider: z.string().trim().min(1).max(180), referenceUrl: z.string().url().optional(), price: z.number().nonnegative(), currency: currencyCodeInput, reliability: z.enum(["unverified", "partially_verified", "verified"]), comparable: z.boolean(), capturedAt: z.coerce.date(), notes: z.string().max(2000).optional() })).mutation(async ({ ctx, input }) => {
       await saveMarketResearch({ id: nanoid(16), ownerId: ctx.user.id, service: input.service, sourceId: input.sourceId, provider: input.provider, referenceUrl: input.referenceUrl, priceCents: Math.round(input.price * 100), currency: input.currency, reliability: input.reliability, comparable: input.comparable ? 1 : 0, capturedAt: input.capturedAt, notes: input.notes });
       return { success: true } as const;
     }),
     quotes: adminProcedure.query(({ ctx }) => listQuotes(ctx.user.id)),
-    createQuote: adminProcedure.input(z.object({ clientName: z.string().max(180).optional(), clientContact: z.string().max(320).optional(), description: z.string().trim().min(1).max(8000), tasks: z.array(z.string().trim().min(1)).min(1).max(50), deliverables: z.array(z.string().trim().min(1)).min(1).max(50), estimatedHours: z.number().positive().optional(), deadline: z.string().max(120).optional(), paymentTerms: z.string().max(500).optional(), revisions: z.number().int().min(0).max(20).optional(), costs: z.array(z.object({ label: z.string().min(1).max(180), amount: z.number().nonnegative(), source: z.enum(["internal", "external", "human", "tool", "risk"]) })).min(1), marketReferences: z.array(z.object({ sourceId: z.string().min(1), provider: z.string().min(1), service: z.string().min(1), price: z.number().nonnegative(), currency: z.string().min(3), capturedAt: z.string(), url: z.string().url().optional(), reliability: z.enum(["unverified", "partially_verified", "verified"]), comparable: z.boolean(), notes: z.string().optional() })).max(50), requiredInformationComplete: z.boolean(), riskLevel: z.enum(["low", "medium", "high"]), autonomyAuthorized: z.boolean(), conversationId: z.string().optional(), missionId: z.string().optional() })).mutation(async ({ ctx, input }) => {
+    createQuote: adminProcedure.input(z.object({ clientName: z.string().max(180).optional(), clientContact: z.string().max(320).optional(), description: z.string().trim().min(1).max(8000), tasks: z.array(z.string().trim().min(1)).min(1).max(50), deliverables: z.array(z.string().trim().min(1)).min(1).max(50), estimatedHours: z.number().positive().optional(), deadline: z.string().max(120).optional(), paymentTerms: z.string().max(500).optional(), revisions: z.number().int().min(0).max(20).optional(), costs: z.array(z.object({ label: z.string().min(1).max(180), amount: z.number().nonnegative(), currency: currencyCodeInput, source: z.enum(["internal", "external", "human", "tool", "risk"]) })).min(1), marketReferences: z.array(z.object({ sourceId: z.string().min(1), provider: z.string().min(1), service: z.string().min(1), price: z.number().nonnegative(), currency: currencyCodeInput, capturedAt: z.string(), url: z.string().url().optional(), reliability: z.enum(["unverified", "partially_verified", "verified"]), comparable: z.boolean(), notes: z.string().optional() })).max(50), requiredInformationComplete: z.boolean(), riskLevel: z.enum(["low", "medium", "high"]), autonomyAuthorized: z.boolean(), conversationId: z.string().optional(), missionId: z.string().optional() })).mutation(async ({ ctx, input }) => {
       const savedRules = await getPricingRules(ctx.user.id);
       const rules: PricingRules = savedRules ? { currency: savedRules.currency, minimumPrice: savedRules.minimumPriceCents / 100, minimumMarginRate: savedRules.minimumMarginBasisPoints / 10000, maximumDiscountRate: savedRules.maximumDiscountBasisPoints / 10000, launchDiscountRate: savedRules.launchDiscountBasisPoints / 10000, strategy: savedRules.strategy as PricingRules["strategy"], defaultValidityDays: savedRules.validityDays, defaultRevisionCount: savedRules.revisionCount } : DEFAULT_PRICING_RULES;
       const request: QuoteRequest = input;

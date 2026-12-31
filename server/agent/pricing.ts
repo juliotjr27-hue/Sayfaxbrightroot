@@ -28,6 +28,7 @@ export type MarketReference = {
 export type ServiceCost = {
   label: string;
   amount: number;
+  currency: string;
   source: "internal" | "external" | "human" | "tool" | "risk";
 };
 
@@ -78,6 +79,16 @@ export type QuoteDocument = QuoteCalculation & {
   marketReferences: MarketReference[];
 };
 
+const supportedCurrencyCodes = new Set(Intl.supportedValuesOf("currency"));
+
+/** Returns a canonical ISO 4217 currency code supported by the current ICU data. */
+export function normalizeCurrencyCode(currency: unknown): string | undefined {
+  if (typeof currency !== "string") return undefined;
+  const normalized = currency.trim().toUpperCase();
+  if (!/^[A-Z]{3}$/.test(normalized) || !supportedCurrencyCodes.has(normalized)) return undefined;
+  return normalized;
+}
+
 const round = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
 
 export const DEFAULT_PRICING_RULES: PricingRules = {
@@ -91,16 +102,50 @@ export const DEFAULT_PRICING_RULES: PricingRules = {
   defaultRevisionCount: 1,
 };
 
-function comparableReferences(request: QuoteRequest) {
-  return request.marketReferences.filter(reference => reference.comparable && reference.price >= 0);
+function comparableReferences(references: MarketReference[]) {
+  return references.filter(reference => reference.comparable && Number.isFinite(reference.price) && reference.price >= 0);
 }
 
 export function calculateQuote(request: QuoteRequest, rules: PricingRules = DEFAULT_PRICING_RULES): QuoteCalculation {
   const reasons: string[] = [];
   const blockingReasons: string[] = [];
-  const references = comparableReferences(request);
-  const costs = request.costs.filter(cost => Number.isFinite(cost.amount) && cost.amount >= 0);
+  const ruleCurrency = normalizeCurrencyCode(rules.currency);
+  const currency = ruleCurrency ?? rules.currency;
+
+  if (!ruleCurrency) blockingReasons.push("La devise des règles tarifaires est inconnue ou non prise en charge.");
+
+  const invalidCostCurrency = request.costs.some(cost => !normalizeCurrencyCode(cost.currency));
+  if (invalidCostCurrency) blockingReasons.push("Chaque coût doit utiliser un code devise ISO 4217 reconnu.");
+  const incompatibleCosts = request.costs.some(cost => {
+    const costCurrency = normalizeCurrencyCode(cost.currency);
+    return Boolean(ruleCurrency && costCurrency && costCurrency !== ruleCurrency);
+  });
+  if (incompatibleCosts) blockingReasons.push("Les coûts doivent utiliser la même devise que les règles tarifaires ; aucune conversion n’est appliquée.");
+  if (request.costs.some(cost => !Number.isFinite(cost.amount) || cost.amount < 0)) {
+    blockingReasons.push("Chaque coût doit être un montant fini et positif ou nul.");
+  }
+  const costs = request.costs.filter(cost => {
+    return ruleCurrency !== undefined
+      && normalizeCurrencyCode(cost.currency) === ruleCurrency
+      && Number.isFinite(cost.amount)
+      && cost.amount >= 0;
+  });
   const subtotalCost = round(costs.reduce((total, cost) => total + cost.amount, 0));
+
+  const invalidReferenceCurrency = request.marketReferences.some(reference => !normalizeCurrencyCode(reference.currency));
+  if (invalidReferenceCurrency) blockingReasons.push("Chaque référence de marché doit utiliser un code devise ISO 4217 reconnu.");
+  if (request.marketReferences.some(reference => !Number.isFinite(reference.price) || reference.price < 0)) {
+    blockingReasons.push("Chaque référence de marché doit avoir un montant fini et positif ou nul.");
+  }
+  const comparable = comparableReferences(request.marketReferences);
+  const incompatibleReferences = comparable.filter(reference => {
+    const referenceCurrency = normalizeCurrencyCode(reference.currency);
+    return Boolean(ruleCurrency && referenceCurrency && referenceCurrency !== ruleCurrency);
+  });
+  if (incompatibleReferences.length > 0) {
+    reasons.push(`${incompatibleReferences.length} référence(s) d’une autre devise ont été exclues des comparaisons ; aucune conversion n’est appliquée.`);
+  }
+  const references = comparable.filter(reference => normalizeCurrencyCode(reference.currency) === ruleCurrency && ruleCurrency !== undefined);
   const verifiedReferences = references.filter(reference => reference.reliability === "verified");
   const prices = references.map(reference => reference.price).sort((a, b) => a - b);
   const marketLow = prices.length ? round(prices[0]) : undefined;
@@ -110,7 +155,7 @@ export function calculateQuote(request: QuoteRequest, rules: PricingRules = DEFA
   if (!request.description.trim() || request.tasks.length === 0 || request.deliverables.length === 0) blockingReasons.push("Le périmètre, les tâches et les livrables doivent être définis.");
   if (!request.requiredInformationComplete) blockingReasons.push("Des informations importantes manquent pour établir un devis définitif.");
   if (request.marketReferences.length === 0) blockingReasons.push("Aucune référence de marché réelle et comparable n’a été fournie.");
-  if (references.length === 0) blockingReasons.push("Les références disponibles ne sont pas suffisamment comparables.");
+  if (references.length === 0) blockingReasons.push("Les références disponibles ne sont pas suffisamment comparables ou n’utilisent pas la devise du devis.");
   if (request.riskLevel === "high") blockingReasons.push("Le niveau de risque nécessite une intervention de l’administrateur.");
   if (!Number.isFinite(subtotalCost) || subtotalCost <= 0) blockingReasons.push("Les coûts réels doivent être renseignés avant le calcul.");
   if (request.marketReferences.some(reference => !reference.sourceId || !reference.provider || !reference.capturedAt)) blockingReasons.push("Chaque référence de marché doit être traçable.");
@@ -138,11 +183,17 @@ export function calculateQuote(request: QuoteRequest, rules: PricingRules = DEFA
       : "provisional";
 
   if (status === "provisional") reasons.push("Le montant est indicatif et devra être confirmé lorsque les informations et références seront suffisantes.");
-  return { status, currency: rules.currency, subtotalCost, marketLow, marketHigh, marketMedian, launchAdjustment, marginAmount, marginRate, discountAmount, total, reasons, blockingReasons };
+  return { status, currency, subtotalCost, marketLow, marketHigh, marketMedian, launchAdjustment, marginAmount, marginRate, discountAmount, total, reasons, blockingReasons };
 }
 
 export function prepareQuote(request: QuoteRequest, rules: PricingRules = DEFAULT_PRICING_RULES, quoteNumber = `BR-${new Date().getFullYear()}-${Date.now()}`): QuoteDocument {
-  const calculation = calculateQuote(request, rules);
+  const normalizedRequest: QuoteRequest = {
+    ...request,
+    costs: request.costs.map(cost => ({ ...cost, currency: normalizeCurrencyCode(cost.currency) ?? cost.currency })),
+    marketReferences: request.marketReferences.map(reference => ({ ...reference, currency: normalizeCurrencyCode(reference.currency) ?? reference.currency })),
+  };
+  const normalizedRules = { ...rules, currency: normalizeCurrencyCode(rules.currency) ?? rules.currency };
+  const calculation = calculateQuote(normalizedRequest, normalizedRules);
   return {
     ...calculation,
     quoteNumber,
@@ -155,7 +206,7 @@ export function prepareQuote(request: QuoteRequest, rules: PricingRules = DEFAUL
     paymentTerms: request.paymentTerms || "À définir avant acceptation du devis.",
     revisions: request.revisions ?? rules.defaultRevisionCount,
     validityDays: rules.defaultValidityDays,
-    marketReferences: request.marketReferences,
+    marketReferences: normalizedRequest.marketReferences,
   };
 }
 

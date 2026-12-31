@@ -1,18 +1,22 @@
 import { randomBytes, scrypt as scryptCallback, timingSafeEqual } from "node:crypto";
-import { appendFile } from "node:fs/promises";
+import { open, readFile, rename, stat, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
+import dotenv from "dotenv";
 import { SignJWT, jwtVerify } from "jose";
 import type { Request, Response } from "express";
 import { parse as parseCookieHeader } from "cookie";
 import { COOKIE_NAME, ONE_YEAR_MS } from "@shared/const";
 import { getUserByOpenId, createUserIfAbsent } from "../db";
 import type { AuthenticatedUser } from "./sdk";
+import { applyLocalEnvFallback, getLocalAuthState } from "./localAuthConfig";
 
 const scrypt = promisify(scryptCallback);
 const LOCAL_OPEN_ID = "local_ecart_admin";
 const MAX_ATTEMPTS = 5;
 const LOCK_MS = 15 * 60_000;
+const SETUP_TOKEN_MIN_BYTES = 32;
+const STALE_SETUP_LOCK_MS = 2 * 60_000;
 const attempts = new Map<string, { count: number; lockedUntil: number }>();
 
 function secret() {
@@ -28,25 +32,132 @@ export async function hashAdminPassword(password: string, salt = randomBytes(16)
 
 export async function verifyAdminPassword(password: string, encoded: string) {
   const [, salt, expectedHex] = encoded.split("$");
-  if (!salt || !expectedHex || !/^[a-f0-9]+$/i.test(expectedHex)) return false;
+  if (!salt || !expectedHex || expectedHex.length % 2 !== 0 || !/^[a-f0-9]+$/i.test(expectedHex)) return false;
   const actual = await scrypt(password, salt, expectedHex.length / 2) as Buffer;
   const expected = Buffer.from(expectedHex, "hex");
   return actual.length === expected.length && timingSafeEqual(actual, expected);
 }
 
 export function localAuthConfigured() {
-  return Boolean(process.env.ECART_ADMIN_USERNAME && process.env.ECART_ADMIN_PASSWORD_HASH && (process.env.ECART_SESSION_SECRET || process.env.MANUS_JWT_SECRET));
+  return getLocalAuthState(process.env) === "configured";
 }
 
-export async function setupLocalAdmin(username: string, password: string) {
-  if (localAuthConfigured()) return { created: false as const, reason: "already_configured" as const };
+function processIsAlive(pid: number) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
+
+async function acquireSetupLock(lockPath: string) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const handle = await open(lockPath, "wx", 0o600);
+      try {
+        await handle.writeFile(`${process.pid}\n${Date.now()}\n`, "utf8");
+        return handle;
+      } catch (error) {
+        await handle.close().catch(() => undefined);
+        await unlink(lockPath).catch(() => undefined);
+        throw error;
+      }
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      const [contents, details] = await Promise.all([
+        readFile(lockPath, "utf8").catch(() => ""),
+        stat(lockPath).catch(() => undefined),
+      ]);
+      const ownerPid = Number(contents.split(/\s+/, 1)[0]);
+      const stale = Number.isInteger(ownerPid) && ownerPid > 0
+        ? !processIsAlive(ownerPid)
+        : Boolean(details && Date.now() - details.mtimeMs > STALE_SETUP_LOCK_MS);
+      if (!stale) return null;
+      await unlink(lockPath).catch(() => undefined);
+    }
+  }
+  return null;
+}
+
+async function readConfigFile(filePath: string) {
+  try {
+    return await readFile(filePath, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return "";
+    throw error;
+  }
+}
+
+async function persistInitialAdminConfig(
+  envFilePath: string,
+  config: { username: string; passwordHash: string; sessionSecret: string },
+) {
+  const lockPath = `${envFilePath}.ecart-admin-setup.lock`;
+  const lock = await acquireSetupLock(lockPath);
+  if (!lock) return { created: false as const, reason: "setup_in_progress" as const };
+
+  let tempPath: string | undefined;
+  try {
+    const processState = getLocalAuthState(process.env);
+    if (processState === "configured") return { created: false as const, reason: "already_configured" as const };
+    if (processState === "incomplete") return { created: false as const, reason: "configuration_incomplete" as const };
+
+    const existing = await readConfigFile(envFilePath);
+    const parsedConfig = dotenv.parse(existing);
+    const fileState = getLocalAuthState(parsedConfig);
+    if (fileState === "configured") {
+      applyLocalEnvFallback(process.env, parsedConfig);
+      return { created: false as const, reason: "already_configured" as const };
+    }
+    if (fileState === "incomplete") return { created: false as const, reason: "configuration_incomplete" as const };
+    if (parsedConfig.ECART_ADMIN_SETUP_CONSUMED?.trim().toLowerCase() === "true") {
+      return { created: false as const, reason: "setup_token_consumed" as const };
+    }
+
+    const separator = existing.length === 0 ? "" : existing.endsWith("\n") ? "\n" : "\n\n";
+    const nextContents = `${existing}${separator}# AI L’ÉCART local admin — generated by first-install card\nECART_ADMIN_USERNAME=${JSON.stringify(config.username)}\nECART_ADMIN_PASSWORD_HASH=${JSON.stringify(config.passwordHash)}\nECART_SESSION_SECRET=${JSON.stringify(config.sessionSecret)}\nECART_ADMIN_SETUP_CONSUMED=true\n`;
+    tempPath = `${envFilePath}.setup-${randomBytes(12).toString("hex")}.tmp`;
+    await writeFile(tempPath, nextContents, { encoding: "utf8", mode: 0o600, flag: "wx" });
+    await rename(tempPath, envFilePath);
+    tempPath = undefined;
+    return { created: true as const };
+  } finally {
+    await lock.close().catch(() => undefined);
+    await unlink(lockPath).catch(() => undefined);
+    if (tempPath) await unlink(tempPath).catch(() => undefined);
+  }
+}
+
+export async function setupLocalAdmin(
+  username: string,
+  password: string,
+  setupToken: string,
+  envFilePath = join(process.cwd(), ".env.local"),
+) {
+  const authState = getLocalAuthState(process.env);
+  if (authState === "configured") return { created: false as const, reason: "already_configured" as const };
+  if (authState === "incomplete") return { created: false as const, reason: "configuration_incomplete" as const };
+  if (process.env.ECART_ADMIN_SETUP_CONSUMED?.trim().toLowerCase() === "true") return { created: false as const, reason: "setup_token_consumed" as const };
   if (password.length < 12) return { created: false as const, reason: "weak_password" as const };
+
+  const expectedToken = process.env.ECART_ADMIN_SETUP_TOKEN?.trim() ?? "";
+  const expectedBytes = Buffer.from(expectedToken, "utf8");
+  if (expectedBytes.length < SETUP_TOKEN_MIN_BYTES) return { created: false as const, reason: "setup_token_not_configured" as const };
+  const suppliedBytes = Buffer.from(setupToken, "utf8");
+  if (suppliedBytes.length !== expectedBytes.length || !timingSafeEqual(suppliedBytes, expectedBytes)) {
+    return { created: false as const, reason: "setup_token_invalid" as const };
+  }
+
   const passwordHash = await hashAdminPassword(password);
   const sessionSecret = randomBytes(48).toString("base64url");
-  await appendFile(join(process.cwd(), ".env.local"), `\n# AI L’ÉCART local admin — generated by first-install card\nECART_ADMIN_USERNAME=${JSON.stringify(username)}\nECART_ADMIN_PASSWORD_HASH=${JSON.stringify(passwordHash)}\nECART_SESSION_SECRET=${JSON.stringify(sessionSecret)}\n`, { encoding: "utf8", mode: 0o600 });
+  const persisted = await persistInitialAdminConfig(envFilePath, { username, passwordHash, sessionSecret });
+  if (!persisted.created) return persisted;
+
   process.env.ECART_ADMIN_USERNAME = username;
   process.env.ECART_ADMIN_PASSWORD_HASH = passwordHash;
   process.env.ECART_SESSION_SECRET = sessionSecret;
+  process.env.ECART_ADMIN_SETUP_CONSUMED = "true";
   return { created: true as const };
 }
 
